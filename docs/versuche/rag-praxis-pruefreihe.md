@@ -435,3 +435,16 @@ Alle vier Antworten belegten S-217 korrekt mit
 auch beim falsch zugeordneten Preis kein unbekanntes Zitat: Der
 zitierte Absatz stand im Prompt, der Betrag galt aber für P-71.
 Suche und Standardprompt wurden nicht geändert.
+
+
+### 29.11.2026 – W04: Kennungsoption im Browser geprüft
+
+| Vorschau mit Top-k 3 | Beleg für S-217 (`teileliste-p17.md:3-4`) | Preisabsatz für P-71 (`wartungsanweisung-p71.md:11-13`) |
+| --- | --- | --- |
+| E5 ohne Haken | Rang 2 | Rang 1 |
+| E5 mit Haken | Rang 1 | Nicht im Prompt |
+
+Auch `teileliste-p17.md:6-7` zum Lagerfach B-04 fiel mit Haken aus
+den ersten drei Treffern. Der Absatz nennt S-217, aber nicht P-17.
+Die Vorschau bestätigt damit das erwartete Suchverhalten für W04.
+Eine Modellantwort wurde in diesem Schritt nicht angefordert.
