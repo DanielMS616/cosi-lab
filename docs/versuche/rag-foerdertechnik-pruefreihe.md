@@ -16,8 +16,17 @@ eine Musterstrecke mit zwei ähnlichen Prüfstationen.
 Eine eigene Datenbank hält die Trefferlisten getrennt vom Pumpenbestand.
 Die vorhandene PostgreSQL-Instanz, der Benutzer und das Docker-Volume
 reichen dafür aus. Die Laufhistorie bleibt in der bestehenden SQLite-Datei.
-Die Bestandauswahl wird im nächsten Schritt angebunden. Bis dahin die
-Dateien noch nicht importieren.
+
+
+### Import auf Cosi-Lab bestätigt
+
+`RAG_BESTAND=foerdertechnik` wählt den Dokumentordner
+`examples/rag-foerdertechnik/` und die Datenbank
+`cosi_rag_foerdertechnik`. Vor dem Import wurden die fünf Dateien
+und die aktive Datenbankverbindung geprüft. Die anschließende
+SQL-Abfrage bestätigte 45 Absätze aus fünf Dateien.
+Die Such- und Modelltests stehen noch aus.
+
 
 ## Fragen und Sollbelege
 
