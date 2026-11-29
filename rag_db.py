@@ -14,6 +14,7 @@ from psycopg.rows import dict_row
 RAG_BESTAENDE = {
     "beispiele": ("examples/rag", "cosi_rag"),
     "praxis": ("examples/rag-praxis", "cosi_rag_praxis"),
+    "foerdertechnik": ("examples/rag-foerdertechnik", "cosi_rag_foerdertechnik"),
 }
 
 
@@ -24,7 +25,7 @@ def lade_rag_bestand():
 
     # Bei einem Tippfehler breche ab. Der Import soll dann nichts ersetzen.
     if name not in RAG_BESTAENDE:
-        raise SystemExit(f"Unbekannter RAG_BESTAND: {name!r}. Erlaubt: beispiele, praxis.")
+        raise SystemExit(f"Unbekannter RAG_BESTAND: {name!r}. Erlaubt: beispiele, praxis, foerdertechnik.")
 
     return RAG_BESTAENDE[name]
 
