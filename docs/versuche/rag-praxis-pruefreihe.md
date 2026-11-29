@@ -394,3 +394,24 @@ Zitatprüfung meldete keine unbekannten Fundstellen.
 
 Die Zusatzregel wird vorerst nicht in den Standardprompt übernommen.
 Die Versuchsantworten wurden nicht als neue RAG-Läufe gespeichert.
+
+
+### 29.11.2026 – Promptvergleich A/C mit einer Antwortform pro Teilfrage
+
+Variante C ersetzte den Block mit Antwortregeln. Pro Teilfrage sollte
+GPT entweder eine belegte Antwort oder eine „Nicht belegt“-Zeile
+ausgeben. Frage, Fundstellen, Reihenfolge und Ausgabelimit blieben
+gegenüber Variante A unverändert.
+
+| Fall | A: Original | C: neue Antwortregeln |
+| --- | --- | --- |
+| W10 · Basis #44 | 0/2 bestanden: Beide Antworten ergänzten eine unnötige Zeile zum 18. November. | 2/2 bestanden: Ursache und Siebzustand korrekt belegt, ohne Zusatzzeile. |
+| W09 · Basis #51 | Korrekte Kernantwort mit unnötiger Zusatzzeile zum Kontrollabstand. | Nennt die Störungsliste korrekt und bezeichnet danach den Ort als unbelegt. |
+| W04 · Basis #36 | Nennt 0 Euro, obwohl kein Preis belegt ist. | Nennt die richtige Teilenummer S-217, übernimmt aber den Preis von 38 Euro für P-71. |
+
+W04 mit Variante C wurde nach einem HTTP-429-Fehler einzeln
+nachgeholt. Die zitierte Wartungsanweisung belegt den Betrag für
+P-71 und S-271. Da die Fundstelle im Prompt stand, meldete die
+Zitatprüfung kein unbekanntes Zitat. Der Standardprompt bleibt
+unverändert. Die Versuchsantworten wurden nicht als neue RAG-Läufe
+gespeichert.
