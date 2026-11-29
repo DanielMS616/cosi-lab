@@ -349,3 +349,28 @@ Sie zitierten für P-17 `examples/rag-praxis/stoerungsprotokoll-p17.md:3-5`
 (Rang 3). Der ähnliche Vorfall vom 20. November stand auf Rang 2.
 Keines der Modelle übernahm Angaben aus diesem Vorfall. Die
 Zitatprüfung meldete in beiden Läufen keine unbekannten Fundstellen.
+
+
+### 29.11.2026 – Antwortvergleich für W07 und W09
+
+Je Fall erhielten GPT und Gemini denselben Prompt mit denselben drei
+Fundstellen in derselben Reihenfolge. Top-k war 3; die Kennungsoption
+war bei allen vier Läufen eingeschaltet.
+
+| Fall | Suchstrategie | GPT | Gemini |
+| --- | --- | --- | --- |
+| W07 · kleingeschriebenes `s-217` | `e5_kennung` | #48 · bestanden | #49 · bestanden |
+| W09 · keine Kennung | `e5_kennung_uebersprungen` | #51 · teilweise bestanden | #50 · bestanden |
+
+Bei W07 nannten beide Modelle Fach B-04 und erklärten, dass die
+Teilenummer für die Ausgabe genügt. Beide Angaben stehen in
+`examples/rag-praxis/teileliste-p17.md:6-7` auf Rang 1. GPT setzte
+ein gemeinsames Zitat hinter beide Aussagen; Gemini zitierte jede
+Aussage einzeln.
+
+Bei W09 nannten beide Modelle die Störungsliste und erklärten,
+dass ein trübes Schauglas allein den Kontrollabstand nicht ändert.
+Der passende Beleg war `examples/rag-praxis/wartungsanweisung-p17.md:10-11`
+auf Rang 1. GPT ergänzte „Nicht belegt: Kontrollabstand des Ansaugsiebs.“
+Die konkrete Dauer war jedoch nicht gefragt. Die Zitatprüfung meldete
+in keinem der vier Läufe unbekannte Fundstellen.
