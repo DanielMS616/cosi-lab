@@ -374,3 +374,23 @@ Der passende Beleg war `examples/rag-praxis/wartungsanweisung-p17.md:10-11`
 auf Rang 1. GPT ergänzte „Nicht belegt: Kontrollabstand des Ansaugsiebs.“
 Die konkrete Dauer war jedoch nicht gefragt. Die Zitatprüfung meldete
 in keinem der vier Läufe unbekannte Fundstellen.
+
+
+### 29.11.2026 – Promptvergleich: „Nicht belegt“ nur für erfragte Angaben
+
+Auf Cosi-Lab wurden W09 (Basislauf #51), W10 (#44) und W04 (#36)
+je einmal mit GPT (`gpt-4o-mini`) pro Variante ausgeführt. A verwendete
+den gespeicherten Originalprompt. B ergänzte vor der Frage die Regel,
+nur gestellte Fragen zu beantworten und „Nicht belegt:“ nur für
+ausdrücklich erfragte, unbelegte Angaben zu verwenden. Frage,
+Fundstellen, Reihenfolge und Ausgabelimit blieben gleich.
+
+Bei W09 entfiel in B die unnötige Zusatzzeile zum Kontrollabstand.
+Bei W04 formulierte B die Teilenummer S-217 und den fehlenden Preis
+klar. Bei W10 blieb der Fehler bestehen: B nannte den geknickten
+Rücklaufschlauch korrekt und erklärte danach dieselbe Ursache für
+nicht belegt. Alle sechs Aufrufe wurden abgeschlossen; die
+Zitatprüfung meldete keine unbekannten Fundstellen.
+
+Die Zusatzregel wird vorerst nicht in den Standardprompt übernommen.
+Die Versuchsantworten wurden nicht als neue RAG-Läufe gespeichert.
