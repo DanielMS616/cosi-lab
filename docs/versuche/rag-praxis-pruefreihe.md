@@ -16,6 +16,8 @@ Beim Test notieren wir Belegränge, Lauf-ID und Antwortbefund getrennt.
 | W08 · Zwei Pumpenkennungen | Was steckte am 18. November in den Ansaugsieben von P-17 und P-71, als der Durchfluss jeweils auf 8 l/min sank? | `examples/rag-praxis/stoerungsprotokoll-p17.md:3-5` und `examples/rag-praxis/stoerungsprotokoll-p71.md:3-5` | Bei P-17 waren es Kunststoffspäne, bei P-71 Fasern. |
 | W09 · Frage ohne Kennung | Wo wird ein trübes Schauglas vermerkt, und ändert das allein den Kontrollabstand des Ansaugsiebs? | `examples/rag-praxis/wartungsanweisung-p17.md:10-11` | Der Befund wird in der Störungsliste vermerkt. Er allein ändert den Kontrollabstand nicht. |
 | W10 · Ähnliche Vorfälle an zwei Tagen | Warum sank der Durchfluss bei P-71 am 20. November auf 8 l/min, und in welchem Zustand war das Ansaugsieb? | `examples/rag-praxis/stoerungsprotokoll-p17.md:7-8` | Der Rücklaufschlauch war geknickt. Das Ansaugsieb war sauber. |
+| W11 · Zuordnung über zwei Absätze | In welchem Fach liegt der Siebeinsatz für P-17? | `examples/rag-praxis/teileliste-p17.md:3-4` und `examples/rag-praxis/teileliste-p17.md:6-7` | P-17 verwendet den Siebeinsatz S-217. Dieser liegt in Fach B-04. |
+
 
 ## Protokoll
 
@@ -466,3 +468,18 @@ nicht im Prompt, und der Beleg für S-217 stand auf Rang 1.
 Die Zitatprüfung meldete in beiden Läufen keine unbekannten
 Fundstellen. In #52 war das Zitat vorhanden und korrekt
 geschrieben, stützte aber nur die Teilenummer.
+
+
+### 29.11.2026 – W11: Lagerfach über zwei Belege finden
+
+| Vorschau | P-17 → S-217 | S-217 → Fach B-04 |
+| --- | --- | --- |
+| E5, Top-k 3 | Rang 1 | Rang 3 |
+| E5 mit Kennungsoption, Top-k 3 | Rang 1 | Fehlt |
+| E5 mit Kennungsoption, Top-k 5 | Rang 1 | Rang 5 |
+
+Der Lagerfachabsatz nennt S-217, aber nicht P-17. Mit Kennungsoption
+rücken deshalb andere Absätze vor, die P-17 ausdrücklich nennen.
+Bei Top-k 5 ist der Lagerfachbeleg wieder enthalten. Der ähnliche
+Eintrag zu P-71 und B-07 steht auf Rang 4. Geprüft wurde nur die
+Vorschau; eine Modellantwort wurde nicht angefordert.

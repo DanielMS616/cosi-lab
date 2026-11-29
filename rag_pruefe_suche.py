@@ -111,6 +111,16 @@ PRUEFFAELLE = [
         ),
         "belege": [("examples/rag-praxis/stoerungsprotokoll-p17.md", 7, 8)],
     },
+    {
+        # Zur Antwort brauchen wir die Zuordnung P-17 → S-217
+        # und den Lagerort S-217 → Fach B-04.
+        "kennung": "W11",
+        "frage": "In welchem Fach liegt der Siebeinsatz für P-17?",
+        "belege": [
+            ("examples/rag-praxis/teileliste-p17.md", 3, 4),
+            ("examples/rag-praxis/teileliste-p17.md", 6, 7),
+        ],
+    },
 ]
 
 
