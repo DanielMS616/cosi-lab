@@ -415,3 +415,23 @@ P-71 und S-271. Da die Fundstelle im Prompt stand, meldete die
 Zitatprüfung kein unbekanntes Zitat. Der Standardprompt bleibt
 unverändert. Die Versuchsantworten wurden nicht als neue RAG-Läufe
 gespeichert.
+
+
+### 29.11.2026 – W04: Einfluss des P-71-Preisabsatzes
+
+Auf Basis von Lauf #36 wurde W04 mit Variante C je zweimal mit
+und ohne `examples/rag-praxis/wartungsanweisung-p71.md:11-13`
+getestet. Frage, Antwortregeln, übrige Fundstellen und Ausgabelimit
+blieben gleich. Im zweiten Durchgang wurde die Aufrufreihenfolge
+vertauscht.
+
+| Kontext | Inhaltlich bestanden | Beobachtung |
+| --- | ---: | --- |
+| Mit P-71-Preisabsatz | 1/2 | Einmal übertrug GPT 38 Euro von P-71 auf P-17. Einmal markierte es den Preis korrekt als unbelegt, wiederholte die Angabe aber. |
+| Ohne P-71-Preisabsatz | 2/2 | Beide Antworten markierten den Preis als unbelegt und nannten keinen Betrag. |
+
+Alle vier Antworten belegten S-217 korrekt mit
+`examples/rag-praxis/teileliste-p17.md:3-4`. Die Zitatprüfung meldete
+auch beim falsch zugeordneten Preis kein unbekanntes Zitat: Der
+zitierte Absatz stand im Prompt, der Betrag galt aber für P-71.
+Suche und Standardprompt wurden nicht geändert.
