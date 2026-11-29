@@ -65,6 +65,25 @@ braucht ihren eigenen Beleg.
 
 ## Ergebnisse
 
+
+### 29.11.2026 – GPT-Antwortvergleich auf Cosi-Lab
+
+F03 bis F05 wurden mit GPT (`gpt-4o-mini`), Top-k 3 und dem
+unveränderten Standardprompt geprüft. Pro Fall gab es einen Lauf
+ohne und einen Lauf mit Kennungsoption.
+
+| Fall | Ohne Kennungsoption | Mit Kennungsoption |
+| --- | --- | --- |
+| F03 | #57 · Teilweise bestanden. Ursache und 20 von 20 korrekt belegt; ungefragte Zusatzzeile zur Anzahl vor der Korrektur. | #58 · Teilweise bestanden. Derselbe Befund. |
+| F04 | #59 · Nicht bestanden. Nennt S-413, lässt das Lagerfach offen und weist nicht auf den fehlenden Beleg hin. | #60 · Nicht bestanden. Nennt ebenfalls nur S-413. |
+| F05 | #61 · Teilweise bestanden. Lässt den Preis korrekt offen. Nennt zwar S-413, aber der zitierte Lagerabsatz belegt die Zuordnung zu P-42 nicht. | #62 · Bestanden. Belegt S-413 mit der Anlagenübersicht und lässt den Preis offen, obwohl die 64 Euro für P-24 im Prompt stehen. |
+
+Die Zitatprüfung meldete in keinem Lauf unbekannte Fundstellen.
+Bei #61 stand der zitierte Absatz im Prompt, stützte aber die
+behauptete Zuordnung nicht. Insgesamt erfüllte einer der sechs
+Läufe alle vorab festgelegten Kriterien.
+
+
 ### 29.11.2026 – Suchvergleich auf Cosi-Lab
 
 Alle sechs Fragen wurden im Fördertechnik-Bestand bei Top-k 3
