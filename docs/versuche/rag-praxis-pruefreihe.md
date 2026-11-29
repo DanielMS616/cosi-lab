@@ -329,3 +329,23 @@ Fundstellen waren identisch. Beide Modelle zitierten
 - GPT, Lauf #44: teilweise bestanden. Ursache und Siebzustand korrekt,
   aber eine zusätzliche „Nicht belegt“-Zeile zum 18. November widerspricht
   Fundstelle 2. Die Zitatprüfung meldete keine unbekannten Zitate.
+
+
+### 29.11.2026 – W08: Zwei Kennungen in einer Frage
+
+**Cosi-Lab · Gemini (`gemini-3.5-flash-lite`) · Lauf #46 · Top-k 3.**
+Der Haken „Treffer mit gleicher Kennung vorziehen“ war gesetzt.
+Die Frage enthält P-17 und P-71. Deshalb blieb die E5-Reihenfolge
+erhalten, und der Lauf speicherte `e5_kennung_uebersprungen`.
+
+Gemini ordnete beide Befunde vom 18. November richtig zu:
+
+- **P-17:** Kunststoffspäne im Ansaugsieb. Beleg auf Rang 1:
+  `examples/rag-praxis/stoerungsprotokoll-p17.md:3-5`.
+- **P-71:** Fasern im Ansaugsieb. Beleg auf Rang 3:
+  `examples/rag-praxis/stoerungsprotokoll-p71.md:3-5`.
+
+Der ähnliche Vorfall vom 20. November stand auf Rang 2. Gemini
+verwechselte ihn nicht mit den beiden Vorfällen vom 18. November.
+Beide Zitate passen zur jeweiligen Aussage. Die Zitatprüfung meldete
+keine unbekannten Fundstellen. **Ergebnis: bestanden.**
