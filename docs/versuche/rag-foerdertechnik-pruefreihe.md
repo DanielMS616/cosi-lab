@@ -66,6 +66,25 @@ braucht ihren eigenen Beleg.
 ## Ergebnisse
 
 
+### 29.11.2026 – F04: Einmalige Nachsuche und Abschluss
+
+Aus dem Zuordnungsabsatz von Lauf #59 wurde die Teilenummer S-413
+ermittelt. Eine zweite Suche nach dem Lagerfach dieser Teilenummer
+brachte den zuvor fehlenden Lagerkarteiabsatz auf Rang 2. Der
+Zuordnungsbeleg blieb auf Rang 1. Die ursprüngliche Frage, die
+Antwortregeln und das Limit von drei Fundstellen blieben gleich.
+
+- **Suche: bestanden.** Beide Sollbelege standen im Prompt:
+  `anlagenuebersicht-lesestrecke.md:13-16` für P-42 → S-413 und
+  `lagerkartei-lesekopfhalter.md:8-11` für S-413 → L-06.
+- **Antwort: teilweise bestanden.** GPT nannte korrekt L-06, zitierte
+  aber nur den Lagerfachbeleg. Die Zitatprüfung meldete keinen
+  unbekannten Verweis; die Belegkette blieb unvollständig.
+
+Damit ist die Prüfreihe abgeschlossen. Die Nachsuche wurde einmal
+als Experiment ausgeführt und nicht in die Standardsuche übernommen.
+
+
 ### 29.11.2026 – GPT-Antwortvergleich auf Cosi-Lab
 
 F03 bis F05 wurden mit GPT (`gpt-4o-mini`), Top-k 3 und dem
