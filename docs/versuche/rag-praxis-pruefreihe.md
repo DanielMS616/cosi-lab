@@ -483,3 +483,20 @@ rücken deshalb andere Absätze vor, die P-17 ausdrücklich nennen.
 Bei Top-k 5 ist der Lagerfachbeleg wieder enthalten. Der ähnliche
 Eintrag zu P-71 und B-07 steht auf Rang 4. Geprüft wurde nur die
 Vorschau; eine Modellantwort wurde nicht angefordert.
+
+
+### 29.11.2026 – W11: Antworttest über zwei Belege
+
+Alle drei Läufe nutzten GPT (`gpt-4o-mini`) und den Standardprompt.
+
+| Lauf | Suchvariante | Suchbefund | Antwortbefund |
+| --- | --- | --- | --- |
+| #54 | E5, Top-k 3 | Beide Sollbelege auf Rang 1 und 3. | Teilweise bestanden: B-04 ist korrekt. GPT zitiert den Lagerort, aber nicht die Zuordnung von P-17 zu S-217. |
+| #55 | E5 mit Kennungsoption, Top-k 3 | Der Lagerfachbeleg fehlt. | Nicht bestanden: GPT nennt nur S-217. Es rät kein Fach, kennzeichnet das fehlende Lagerfach aber nicht als unbelegt. |
+| #56 | E5 mit Kennungsoption, Top-k 5 | Beide Sollbelege auf Rang 1 und 5. | Teilweise bestanden: Antwort und Zitat sind identisch mit #54. Der Beleg für die Zuordnung fehlt erneut. |
+
+`examples/rag-praxis/teileliste-p17.md:3-4` belegt die Zuordnung
+P-17 → S-217. `examples/rag-praxis/teileliste-p17.md:6-7` belegt
+den Lagerort S-217 → B-04. Die Zitatprüfung meldete in keinem
+Lauf unbekannte Fundstellen; sie prüft nicht, ob eine Belegkette
+vollständig zitiert wurde.
