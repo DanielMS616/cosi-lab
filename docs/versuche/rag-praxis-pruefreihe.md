@@ -448,3 +448,21 @@ Auch `teileliste-p17.md:6-7` zum Lagerfach B-04 fiel mit Haken aus
 den ersten drei Treffern. Der Absatz nennt S-217, aber nicht P-17.
 Die Vorschau bestätigt damit das erwartete Suchverhalten für W04.
 Eine Modellantwort wurde in diesem Schritt nicht angefordert.
+
+
+### 29.11.2026 – W04: Antwortvergleich mit und ohne Kennungsoption
+
+Beide Läufe nutzten GPT (`gpt-4o-mini`), Top-k 3 und dieselben
+Antwortregeln aus dem Standardprompt. Die Kennungsoption änderte
+die Auswahl und Reihenfolge der Fundstellen.
+
+| Lauf | Suchstrategie | Ergebnis |
+| --- | --- | --- |
+| #52 | `e5` | Nicht bestanden. GPT ordnete die 38 Euro von P-71 fälschlich P-17 zu und bezeichnete den Preis anschließend als unbelegt. |
+| #53 | `e5_kennung` | Bestanden. GPT belegte S-217 mit `examples/rag-praxis/teileliste-p17.md:3-4` und markierte den Preis als unbelegt. |
+
+Bei #52 stand der fremde Preisabsatz auf Rang 1. Bei #53 war er
+nicht im Prompt, und der Beleg für S-217 stand auf Rang 1.
+Die Zitatprüfung meldete in beiden Läufen keine unbekannten
+Fundstellen. In #52 war das Zitat vorhanden und korrekt
+geschrieben, stützte aber nur die Teilenummer.
