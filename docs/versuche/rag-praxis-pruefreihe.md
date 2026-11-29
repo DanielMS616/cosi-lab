@@ -331,21 +331,21 @@ Fundstellen waren identisch. Beide Modelle zitierten
   Fundstelle 2. Die Zitatprüfung meldete keine unbekannten Zitate.
 
 
-### 29.11.2026 – W08: Zwei Kennungen in einer Frage
+### 29.11.2026 – W08: Antwortvergleich mit zwei Pumpenkennungen
 
-**Cosi-Lab · Gemini (`gemini-3.5-flash-lite`) · Lauf #46 · Top-k 3.**
-Der Haken „Treffer mit gleicher Kennung vorziehen“ war gesetzt.
-Die Frage enthält P-17 und P-71. Deshalb blieb die E5-Reihenfolge
-erhalten, und der Lauf speicherte `e5_kennung_uebersprungen`.
+Beide Läufe nutzten auf Cosi-Lab Top-k 3 und denselben Prompt.
+Die Kennungsoption war eingeschaltet, wurde wegen der zwei
+unterschiedlichen Kennungen P-17 und P-71 aber übersprungen.
+Beide Läufe speicherten `e5_kennung_uebersprungen`.
 
-Gemini ordnete beide Befunde vom 18. November richtig zu:
+| Modell | Lauf | Ergebnis |
+| --- | --- | --- |
+| Gemini (`gemini-3.5-flash-lite`) | #46 | Bestanden |
+| GPT (`gpt-4o-mini`) | #47 | Bestanden |
 
-- **P-17:** Kunststoffspäne im Ansaugsieb. Beleg auf Rang 1:
-  `examples/rag-praxis/stoerungsprotokoll-p17.md:3-5`.
-- **P-71:** Fasern im Ansaugsieb. Beleg auf Rang 3:
-  `examples/rag-praxis/stoerungsprotokoll-p71.md:3-5`.
-
-Der ähnliche Vorfall vom 20. November stand auf Rang 2. Gemini
-verwechselte ihn nicht mit den beiden Vorfällen vom 18. November.
-Beide Zitate passen zur jeweiligen Aussage. Die Zitatprüfung meldete
-keine unbekannten Fundstellen. **Ergebnis: bestanden.**
+Beide Modelle nannten Kunststoffspäne für P-17 und Fasern für P-71.
+Sie zitierten für P-17 `examples/rag-praxis/stoerungsprotokoll-p17.md:3-5`
+(Rang 1) und für P-71 `examples/rag-praxis/stoerungsprotokoll-p71.md:3-5`
+(Rang 3). Der ähnliche Vorfall vom 20. November stand auf Rang 2.
+Keines der Modelle übernahm Angaben aus diesem Vorfall. Die
+Zitatprüfung meldete in beiden Läufen keine unbekannten Fundstellen.
