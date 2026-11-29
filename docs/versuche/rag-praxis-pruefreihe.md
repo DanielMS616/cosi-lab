@@ -292,3 +292,24 @@ examples/rag-praxis/teileliste-p17.md:3-4 unter den ersten drei Treffern.
 Mit Kennungsoption erscheint die Teileliste auf Rang 2 und 
 examples/rag-praxis/wartungsanweisung-p17.md:3-5 auf Rang 1. 
 Erwartung erfüllt. Geprüft wurde die Vorschau.
+
+
+### 29.11.2026 – Suchvergleich W01 bis W10 auf Cosi-Lab
+
+| Variante | Bestanden | Befund |
+| --- | ---: | --- |
+| E5, Top-k 3 | 8/10 | Bei W03 fehlt der Beleg für die Teilenummer, bei W06 der Beleg für das Lagerfach. |
+| E5, Top-k 4 | 9/10 | Der fehlende Beleg für W03 erscheint auf Rang 4. Bei W06 fehlt weiterhin der Lagerfachbeleg. |
+| E5 mit Kennungsoption, Top-k 3 | 10/10 | Der fehlende Beleg für W03 erscheint auf Rang 2, der für W06 auf Rang 3. |
+
+W07 bis W10 bestehen in allen drei Varianten. Bei W08 (zwei Kennungen)
+und W09 (keine Kennung) sind die Sollbelegpositionen in beiden
+Top-k-3-Läufen gleich.
+
+W10, Browservorschau: `stoerungsprotokoll-p17.md:7-8` belegt den
+Vorfall vom 20. November in allen Varianten auf Rang 1:
+Rücklaufschlauch geknickt, Ansaugsieb sauber. Der ähnliche Vorfall vom 18. 
+November (`stoerungsprotokoll-p71.md:3-5`) bleibt jeweils auf
+Rang 2. Bei E5 mit Top-k 4 stützt `stoerungsprotokoll-p71.md:7-8`
+auf Rang 4 zusätzlich Ursache und Siebzustand für den 20. November.
+In diesem Vergleich wurde keine Modellantwort erzeugt.

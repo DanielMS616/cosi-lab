@@ -75,6 +75,42 @@ PRUEFFAELLE = [
             ("examples/rag-praxis/wartungsanweisung-p71.md", 11, 13),
         ],
     },
+    {
+        # Eine einzige Kennung, hier absichtlich kleingeschrieben.
+        "kennung": "W07",
+        "frage": "In welchem Fach liegt s-217, und welche Angabe reicht für die Ausgabe?",
+        "belege": [("examples/rag-praxis/teileliste-p17.md", 6, 7)],
+    },
+    {
+        # Zwei Kennungen: Für die Antwort brauchen wir beide Störungsprotokolle.
+        "kennung": "W08",
+        "frage": (
+            "Was steckte am 18. November in den Ansaugsieben von P-17 und P-71, "
+            "als der Durchfluss jeweils auf 8 l/min sank?"
+        ),
+        "belege": [
+            ("examples/rag-praxis/stoerungsprotokoll-p17.md", 3, 5),
+            ("examples/rag-praxis/stoerungsprotokoll-p71.md", 3, 5),
+        ],
+    },
+    {
+        # Ohne Kennung soll die E5-Reihenfolge unverändert bleiben.
+        "kennung": "W09",
+        "frage": (
+            "Wo wird ein trübes Schauglas vermerkt, und ändert das allein "
+            "den Kontrollabstand des Ansaugsiebs?"
+        ),
+        "belege": [("examples/rag-praxis/wartungsanweisung-p17.md", 10, 11)],
+    },
+    {
+        # Der Absatz handelt von P-71, obwohl P-17 im Dateinamen steht.
+        "kennung": "W10",
+        "frage": (
+            "Warum sank der Durchfluss bei P-71 am 20. November auf 8 l/min, "
+            "und in welchem Zustand war das Ansaugsieb?"
+        ),
+        "belege": [("examples/rag-praxis/stoerungsprotokoll-p17.md", 7, 8)],
+    },
 ]
 
 
