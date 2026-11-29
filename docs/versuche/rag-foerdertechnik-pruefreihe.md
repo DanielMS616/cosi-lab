@@ -65,4 +65,20 @@ braucht ihren eigenen Beleg.
 
 ## Ergebnisse
 
-Noch keine Such- oder Modellläufe ausgeführt.
+### 29.11.2026 – Suchvergleich auf Cosi-Lab
+
+Alle sechs Fragen wurden im Fördertechnik-Bestand bei Top-k 3
+einmal ohne und einmal mit Kennungsoption gesucht.
+
+| Fall | Sollbelege ohne Haken | Sollbelege mit Haken | Befund |
+| --- | --- | --- | --- |
+| F01 | 1/1 | 1/1 | Sollbeleg auf Rang 1. Die Trefferreihenfolge blieb gleich, obwohl die Option ausgeführt wurde. |
+| F02 | 1/1 | 1/1 | Keine Kennung: Die Option wurde übersprungen. |
+| F03 | 1/1 | 1/1 | Sollbeleg auf Rang 1. Der ähnliche P-24-Vorfall vom selben Tag war in keiner Trefferliste. |
+| F04 | 1/2 | 1/2 | Die Zuordnung P-42 → S-413 stand auf Rang 2. Der Lagerfachbeleg S-413 → L-06 fehlte in beiden Varianten. |
+| F05 | 1/2 | 2/2 | Mit Haken stand das leere Preisfeld für P-42 auf Rang 1 und die Zuordnung zu S-413 auf Rang 2. Der Preis für P-24 rückte von Rang 1 auf Rang 3. |
+| F06 | 1/1 | 1/1 | Zwei Kennungen: Die Option wurde übersprungen. |
+
+Vollständig waren 4 von 6 Fällen ohne Haken und 5 von 6 mit Haken.
+Bei F02 und F06 blieb die E5-Reihenfolge wie erwartet unverändert.
+Es wurden noch keine Modellantworten angefordert.
