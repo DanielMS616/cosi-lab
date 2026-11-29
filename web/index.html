@@ -330,6 +330,20 @@
       return `${wert.toLocaleString("de-DE")}${einheit}`;
     }
 
+    function formatiereSuchstrategie(strategie) {
+      // Zeige die gespeicherte Entscheidung. Alte Läufe haben keinen Wert.
+      switch (strategie) {
+        case "e5":
+          return "E5 · Kennungsoption aus";
+        case "e5_kennung":
+          return "E5 · Kennungsoption ausgeführt";
+        case "e5_kennung_uebersprungen":
+          return "E5 · Kennungsoption übersprungen";
+        default:
+          return strategie ?? "nicht erfasst";
+      }
+    }
+
     function zeigeWerte(ziel, zeilen) {
       // Eine Beschreibungsliste verbindet jeden Namen (dt) mit seinem Wert (dd).
       ziel.replaceChildren();
@@ -360,6 +374,7 @@
       // Ein SQL-NULL bei top_k bedeutet ausdrücklich: kein Trefferlimit.
       const einstellungen = [
         ["Suchmodell", lauf.retrieval_model ?? "nicht erfasst"],
+        ["Suchstrategie", formatiereSuchstrategie(lauf.search_strategy)],
         ["Trefferlimit (Top-k)", lauf.top_k === null ? "alle" : formatiereMesswert(lauf.top_k)],
         ["API-Status", lauf.api_status ?? "nicht erfasst"],
       ];
@@ -469,7 +484,7 @@
         }
 
         const daten = await antwort.json();
-        // Eine ältere Antwort darf keine frischere Liste überschreiben.
+        // Eine ältere Antwort darf eine frischere Liste nicht überschreiben.
         if (anfrageNummer !== letzteHistorienAnfrage) return;
         liste.replaceChildren();
         for (const lauf of daten.laeufe) {
