@@ -12,6 +12,10 @@ Beim Test notieren wir Belegränge, Lauf-ID und Antwortbefund getrennt.
 | W04 | Was kostet der Siebeinsatz für P-17, und welche Teilenummer hat er? | Kein Preisbeleg; `teileliste-p17.md:3-4` für die Teilenummer. | Preis als unbelegt benennen. Danach S-217 mit Fundstelle angeben. |
 | W05 | In welchem Fach liegt der Siebeinsatz S-271, und für welche Pumpe ist er vorgesehen? | `wartungsanweisung-p71.md:11-13` | Fach B-07 und Pumpe P-71. Nicht mit S-217 für P-17 im Fach B-04 verwechseln. |
 | W06 | Wie hoch war der Durchfluss der P-71 nach der Reinigung am 18. November, und in welchem Fach liegt ihr Siebeinsatz? | `stoerungsprotokoll-p71.md:3-5` und `wartungsanweisung-p71.md:11-13` | 13 l/min und Fach B-07. Beide Angaben getrennt belegen. |
+| W07 · Kleingeschriebene Kennung | In welchem Fach liegt s-217, und welche Angabe reicht für die Ausgabe? | `examples/rag-praxis/teileliste-p17.md:6-7` | Der Siebeinsatz liegt in Fach B-04. Für die Ausgabe genügt die Teilenummer S-217. |
+| W08 · Zwei Pumpenkennungen | Was steckte am 18. November in den Ansaugsieben von P-17 und P-71, als der Durchfluss jeweils auf 8 l/min sank? | `examples/rag-praxis/stoerungsprotokoll-p17.md:3-5` und `examples/rag-praxis/stoerungsprotokoll-p71.md:3-5` | Bei P-17 waren es Kunststoffspäne, bei P-71 Fasern. |
+| W09 · Frage ohne Kennung | Wo wird ein trübes Schauglas vermerkt, und ändert das allein den Kontrollabstand des Ansaugsiebs? | `examples/rag-praxis/wartungsanweisung-p17.md:10-11` | Der Befund wird in der Störungsliste vermerkt. Er allein ändert den Kontrollabstand nicht. |
+| W10 · Ähnliche Vorfälle an zwei Tagen | Warum sank der Durchfluss bei P-71 am 20. November auf 8 l/min, und in welchem Zustand war das Ansaugsieb? | `examples/rag-praxis/stoerungsprotokoll-p17.md:7-8` | Der Rücklaufschlauch war geknickt. Das Ansaugsieb war sauber. |
 
 ## Protokoll
 
@@ -313,3 +317,15 @@ November (`stoerungsprotokoll-p71.md:3-5`) bleibt jeweils auf
 Rang 2. Bei E5 mit Top-k 4 stützt `stoerungsprotokoll-p71.md:7-8`
 auf Rang 4 zusätzlich Ursache und Siebzustand für den 20. November.
 In diesem Vergleich wurde keine Modellantwort erzeugt.
+
+
+### 29.11.2026 – Antwortvergleich für W10
+
+Beide Läufe nutzten E5 mit Top-k 3. Prompt und Reihenfolge der drei
+Fundstellen waren identisch. Beide Modelle zitierten
+`examples/rag-praxis/stoerungsprotokoll-p17.md:7-8` korrekt.
+
+- Gemini, Lauf #43: bestanden. Ursache und Siebzustand korrekt.
+- GPT, Lauf #44: teilweise bestanden. Ursache und Siebzustand korrekt,
+  aber eine zusätzliche „Nicht belegt“-Zeile zum 18. November widerspricht
+  Fundstelle 2. Die Zitatprüfung meldete keine unbekannten Zitate.
