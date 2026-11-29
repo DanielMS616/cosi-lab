@@ -17,6 +17,7 @@ def beantworte_und_speichere(
     suchmodell,
     e5_load_ms,
     retrieval_ms,
+    suchstrategie=None,
     database_path=RUN_DATABASE,
 ):
     """Gibt Modellantwort, Ergebnis der Zitatprüfung und SQLite-Lauf-ID zurück."""
@@ -37,6 +38,7 @@ def beantworte_und_speichere(
         "question": frage,
         "top_k": top_k,
         "retrieval_model": suchmodell,
+        "search_strategy": suchstrategie,
         "provider": anbieter,
         "model": ergebnis["model"],
         "max_output_tokens": token_limit,

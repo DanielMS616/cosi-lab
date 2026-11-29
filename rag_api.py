@@ -100,10 +100,10 @@ def suche_fuer_api(frage, top_k, *, kennung_vorziehen=False):
     from psycopg import OperationalError
     from psycopg.errors import UndefinedTable
 
-    from rag_suche import suche_fuer_frage
+    from rag_suche import suche_fuer_frage_mit_strategie
 
     try:
-        return suche_fuer_frage(frage, top_k, kennung_vorziehen=kennung_vorziehen)
+        return suche_fuer_frage_mit_strategie(frage, top_k, kennung_vorziehen=kennung_vorziehen)
     except SystemExit as fehler:
         # Die bisherige Suche beendet die CLI, wenn das Datenbankpasswort fehlt.
         # Hier melden wir den Fehler per HTTP, damit der Server weiterläuft.
@@ -124,7 +124,7 @@ def bereite_rag_anfrage_vor(anfrage):
         raise HTTPException(status_code=422, detail="Die Frage darf nicht leer sein.")
 
     # Beim Speichern des Laufs brauchen wir zusätzlich die beiden Messwerte.
-    fundstellen, e5_load_ms, retrieval_ms = suche_fuer_api(
+    fundstellen, e5_load_ms, retrieval_ms, suchstrategie = suche_fuer_api(
         frage, anfrage.top_k, kennung_vorziehen=anfrage.kennung_vorziehen
     )
 
@@ -135,6 +135,7 @@ def bereite_rag_anfrage_vor(anfrage):
         "top_k": anfrage.top_k,
         "fundstellen": fundstellen,
         "prompt": prompt,
+        "search_strategy": suchstrategie,
     }
     return vorschau, e5_load_ms, retrieval_ms
 
@@ -177,6 +178,7 @@ def erstelle_antwort(anfrage: AntwortAnfrage):
             e5_load_ms=e5_load_ms,
             retrieval_ms=retrieval_ms,
             database_path=RUN_DATABASE,
+            suchstrategie=vorschau["search_strategy"],
         )
     except ModellschluesselFehlt as fehler:
         # Die Meldung enthält nur den Variablennamen, keinen Schlüsselwert.

@@ -4,7 +4,7 @@ import argparse
 
 from rag_prompt import baue_prompt
 from rag_embeddings import E5_MODELL
-from rag_suche import suche_fuer_frage
+from rag_suche import suche_fuer_frage_mit_strategie
 from rag_ablauf import beantworte_und_speichere
 
 
@@ -51,8 +51,8 @@ def main():
         parser.error("--top-k muss mindestens 1 sein.")
 
     # Die Suche liefert Daten. Die CLI entscheidet, was sie davon ausgibt.
-    sichtbare_treffer, e5_load_ms, retrieval_ms = suche_fuer_frage(
-        frage, args.top_k
+    sichtbare_treffer, e5_load_ms, retrieval_ms, suchstrategie = (
+        suche_fuer_frage_mit_strategie(frage, args.top_k)
     )
     if not sichtbare_treffer:
         print("Keine Absätze in PostgreSQL gefunden. Führe zuerst rag_import.py aus.")
@@ -91,6 +91,7 @@ def main():
                 suchmodell=E5_MODELL,
                 e5_load_ms=e5_load_ms,
                 retrieval_ms=retrieval_ms,
+                suchstrategie=suchstrategie,
             )
 
             print(f"\n{anbieter}-Antwort:")

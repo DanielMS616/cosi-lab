@@ -49,7 +49,7 @@ class RagApiTests(unittest.IsolatedAsyncioTestCase):
         # Simuliere die Suche und den Anbieter. Speichern und Lesen bleiben echt.
         with (
             patch("rag_api.RUN_DATABASE", self.datenbank),
-            patch("rag_api.suche_fuer_api", return_value=(FUNDSTELLEN, 200, 30)),
+            patch("rag_api.suche_fuer_api", return_value=(FUNDSTELLEN, 200, 30, "e5")),
             patch("rag_ablauf.rufe_antwortmodell_auf", return_value=modellantwort),
         ):
             post = await self.client.post(
@@ -69,6 +69,8 @@ class RagApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(lauf["prompt"], antwort["prompt"])
         self.assertEqual(lauf["response_text"], modellantwort["text"])
         self.assertEqual(lauf["sources"], FUNDSTELLEN)
+        self.assertEqual(antwort["search_strategy"], "e5")
+        self.assertEqual(lauf["search_strategy"], "e5")
 
     async def test_laufdetails_melden_nur_unbekannte_zitate(self):
         datei = "examples/rag-praxis/teileliste-p17.md"
@@ -90,7 +92,7 @@ class RagApiTests(unittest.IsolatedAsyncioTestCase):
                 with (
                     patch("rag_api.RUN_DATABASE", self.datenbank),
                     patch(
-                        "rag_api.suche_fuer_api", return_value=(fundstellen, 0, 30)
+                        "rag_api.suche_fuer_api", return_value=(fundstellen, 0, 30, "e5")
                     ) as suche,
                     patch(
                         "rag_ablauf.rufe_antwortmodell_auf", return_value=modellantwort
@@ -117,7 +119,7 @@ class RagApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_ohne_fundstellen_keine_modellantwort_und_kein_lauf(self):
         with (
             patch("rag_api.RUN_DATABASE", self.datenbank),
-            patch("rag_api.suche_fuer_api", return_value=([], 200, 30)),
+            patch("rag_api.suche_fuer_api", return_value=([], 200, 30, "e5")),
             patch("rag_ablauf.rufe_antwortmodell_auf") as modellaufruf,
         ):
             post = await self.client.post(
@@ -140,7 +142,7 @@ class RagApiTests(unittest.IsolatedAsyncioTestCase):
                 # Simuliere nur den Fehler. Die echte .env bleibt unangetastet.
                 with (
                     patch("rag_api.RUN_DATABASE", self.datenbank),
-                    patch("rag_api.suche_fuer_api", return_value=(FUNDSTELLEN, 200, 30)),
+                    patch("rag_api.suche_fuer_api", return_value=(FUNDSTELLEN, 200, 30, "e5")),
                     patch(
                         "rag_ablauf.rufe_antwortmodell_auf",
                         side_effect=ModellschluesselFehlt(meldung),
@@ -165,7 +167,7 @@ class RagApiTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(status=status):
                 with (
                     patch("rag_api.RUN_DATABASE", self.datenbank),
-                    patch("rag_api.suche_fuer_api", return_value=(FUNDSTELLEN, 200, 30)),
+                    patch("rag_api.suche_fuer_api", return_value=(FUNDSTELLEN, 200, 30, "e5")),
                     patch("rag_ablauf.rufe_antwortmodell_auf", side_effect=fehler),
                 ):
                     post = await self.client.post(
@@ -188,7 +190,7 @@ class RagApiTests(unittest.IsolatedAsyncioTestCase):
         # damit wir prüfen können, ob die Übersicht nach Lauf-ID sortiert.
         with (
             patch("rag_api.RUN_DATABASE", self.datenbank),
-            patch("rag_api.suche_fuer_api", return_value=(FUNDSTELLEN, 200, 30)),
+            patch("rag_api.suche_fuer_api", return_value=(FUNDSTELLEN, 200, 30, "e5")),
             patch("rag_ablauf.rufe_antwortmodell_auf", return_value=modellantwort),
         ):
             ids = []

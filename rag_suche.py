@@ -32,6 +32,14 @@ def ziehe_kennung_vor(treffer, zielkennung):
 
 
 def suche_fuer_frage(frage, top_k=None, *, kennung_vorziehen=False):
+    """Gibt Treffer und Laufzeiten zurück, wie bisher vom Prüfskript erwartet."""
+    treffer, e5_load_ms, retrieval_ms, _ = suche_fuer_frage_mit_strategie(
+        frage, top_k, kennung_vorziehen=kennung_vorziehen
+    )
+    return treffer, e5_load_ms, retrieval_ms
+
+
+def suche_fuer_frage_mit_strategie(frage, top_k=None, *, kennung_vorziehen=False):
     """Gibt Fundstellen, E5-Ladedauer und Suchdauer in Millisekunden zurück."""
     # Den PostgreSQL-Adapter brauchen wir erst, wenn wirklich gesucht wird.
     from rag_db import suche_abschnitte
@@ -46,10 +54,13 @@ def suche_fuer_frage(frage, top_k=None, *, kennung_vorziehen=False):
 
     zielkennung = None
     suchlimit = top_k
+    suchstrategie = "e5"
 
     if kennung_vorziehen:
+        # Vorerst übersprungen. Erst nach dem Umsortieren ändern wir den Wert.
+        suchstrategie = "e5_kennung_uebersprungen"
         kennungen = set(KENNUNGSMUSTER.findall(frage.upper()))
-        # Bei mehreren Kennungen bevorzugen wir keine davon.
+
         if len(kennungen) == 1:
             zielkennung = kennungen.pop()
             if top_k is not None:
@@ -61,9 +72,9 @@ def suche_fuer_frage(frage, top_k=None, *, kennung_vorziehen=False):
         fragevektor = modell.encode(f"query: {frage}", normalize_embeddings=True)
     treffer = suche_abschnitte(fragevektor, suchlimit)
     if zielkennung is not None:
-        # Erst umsortieren, dann auf die gewünschte Trefferzahl kürzen.
         treffer = ziehe_kennung_vor(treffer, zielkennung)[:top_k]
-    retrieval_ms = round((perf_counter() - suchstart) * 1_000)
+        # Die Option wurde ausgeführt, auch wenn die Reihenfolge gleich blieb.
+        suchstrategie = "e5_kennung"
 
-    # Die aufrufende Datei entscheidet, ob und wie sie die Treffer anzeigt.
-    return treffer, e5_load_ms, retrieval_ms
+    retrieval_ms = round((perf_counter() - suchstart) * 1_000)
+    return treffer, e5_load_ms, retrieval_ms, suchstrategie
