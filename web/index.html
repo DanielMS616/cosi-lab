@@ -31,8 +31,8 @@
     legend { font-weight: 600; padding: 0 .3rem; }
     fieldset small { display: block; }
     fieldset p:last-child { margin-bottom: 0; }
-    #modell-status { margin: .4rem 0 0; }
-    #modell-status:empty { display: none; }
+    .modell-status { margin: .4rem 0 0; }
+    .modell-status:empty { display: none; }
     select { max-width: 100%; }
     pre, .quellentext { white-space: pre-wrap; overflow-wrap: anywhere; }
     pre { border: 1px solid GrayText; padding: .75rem; }
@@ -82,7 +82,7 @@
             <option value="">Modelle werden geladen …</option>
           </select>
           <small id="modell-hinweis">Die Vorschau verwendet kein Antwortmodell.</small>
-          <p id="modell-status" role="status"></p>
+          <p id="modell-status" class="modell-status" role="status"></p>
         </fieldset>
         <div class="formular-zeile">
           <button id="vorschau-knopf" type="submit" disabled>Vorschau laden</button>
@@ -130,12 +130,43 @@
       <div id="detail-inhalt" hidden>
         <p id="detail-frage"></p>
         <p id="detail-metadaten"></p>
+        <p id="detail-basis" hidden><a id="detail-basis-link"></a></p>
         <h3>Antwort</h3>
         <p id="detail-antwort" class="quellentext"></p>
         <div id="detail-zitatwarnung" hidden>
           <p><strong>Diese Zitate standen nicht im Prompt:</strong></p>
           <ul></ul>
         </div>
+        <details id="wiederholung-klappe">
+          <summary>Mit anderem Modell wiederholen</summary>
+          <form id="wiederholung-formular">
+            <fieldset>
+              <legend>Wiederholung</legend>
+              <p id="wiederholung-hinweis">Sendet denselben Prompt an das gewählte Modell und speichert die neue Antwort. Die Fundstellen bleiben gleich.</p>
+              <div class="formular-zeile">
+                <div>
+                  <label for="wiederholung-modell">Antwortmodell für die Wiederholung</label>
+                  <select id="wiederholung-modell" aria-describedby="wiederholung-hinweis" required disabled>
+                    <option value="">Modelle werden geladen …</option>
+                  </select>
+                </div>
+                <button id="wiederholung-knopf" type="submit" disabled>Wiederholen</button>
+              </div>
+              <p id="wiederholung-modellstatus" class="modell-status" role="status"></p>
+            </fieldset>
+          </form>
+          <p id="wiederholung-status" role="status"></p>
+          <div id="wiederholung-ergebnis" hidden>
+            <h3>Neue Antwort</h3>
+            <p id="wiederholung-modellname"></p>
+            <p id="wiederholung-antwort" class="quellentext"></p>
+            <div id="wiederholung-zitatwarnung" hidden>
+              <p><strong>Diese Zitate standen nicht im Prompt:</strong></p>
+              <ul></ul>
+            </div>
+            <p><a id="wiederholung-lauf">Neuen Lauf ansehen</a></p>
+          </div>
+        </details>
         <h3>Fundstellen</h3>
         <ol id="detail-fundstellen"></ol>
         <details id="detail-prompt-klappe">
@@ -187,35 +218,53 @@
     let anfrageLaeuft = false;
     const antwortmodelle = new Map();
 
+    function fuelleModellwahl(feld, platzhalter = "") {
+      feld.replaceChildren();
+      if (platzhalter) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = platzhalter;
+        feld.append(option);
+      }
+
+      for (const [id, eintrag] of antwortmodelle) {
+        const option = document.createElement("option");
+        option.value = id;
+        option.textContent = eintrag.name;
+        feld.append(option);
+      }
+    }
+
     async function ladeAntwortmodelle() {
       try {
         const antwort = await fetch("/rag/antwortmodelle", { cache: "no-store" });
         if (!antwort.ok) throw new Error(`HTTP ${antwort.status}`);
         const daten = await antwort.json();
 
-        antwortmodellFeld.replaceChildren();
         for (const eintrag of daten.modelle) {
           // Der Schlüssel unterscheidet auch dasselbe Modell an zwei Anschlüssen.
           const id = `${eintrag.anbieter}:${eintrag.modell ?? ""}`;
           antwortmodelle.set(id, eintrag);
-          const option = document.createElement("option");
-          option.value = id;
-          option.textContent = eintrag.name;
-          antwortmodellFeld.append(option);
         }
+        fuelleModellwahl(antwortmodellFeld);
+        fuelleModellwahl(wiederholungModell, "Modell wählen …");
         antwortmodellFeld.disabled = antwortmodelle.size === 0;
         // Bewahre die bisherige Standardauswahl, solange Gemini gelistet ist.
         if (antwortmodelle.has("gemini:")) antwortmodellFeld.value = "gemini:";
         modellStatus.textContent = antwortmodelle.size ? "" : "Keine Antwortmodelle verfügbar.";
+        wiederholungModellstatus.textContent = modellStatus.textContent;
       } catch (fehler) {
         antwortmodelle.clear();
         antwortmodellFeld.disabled = true;
         antwortmodellFeld.replaceChildren();
         modellStatus.textContent = "Modellauswahl konnte nicht geladen werden. Lade die Seite erneut.";
+        wiederholungModell.replaceChildren();
+        wiederholungModellstatus.textContent = modellStatus.textContent;
         console.error(fehler);
       } finally {
         // Eine laufende Vorschau darf beim Laden der Liste nicht entsperrt werden.
         setzeKnopfsperre(anfrageLaeuft);
+        aktualisiereWiederholung();
       }
     }
 
@@ -256,7 +305,7 @@
     }
 
     function zeigeZitatwarnung(zielId, zitatpruefung) {
-      // Beide Ansichten verwenden das Prüfergebnis aus der API.
+      // Alle Antwortansichten verwenden das Prüfergebnis aus der API.
       const warnung = document.getElementById(zielId);
       const warnliste = warnung.querySelector("ul");
       const unbekannt = zitatpruefung?.unbekannt ?? [];
@@ -378,7 +427,81 @@
     const detailTitel = document.querySelector("#detail-titel");
     const detailStatus = document.querySelector("#detail-status");
     const detailInhalt = document.querySelector("#detail-inhalt");
+    const detailBasis = document.querySelector("#detail-basis");
+    const detailBasisLink = document.querySelector("#detail-basis-link");
     let letzteDetailAnfrage = 0;
+
+    const wiederholungKlappe = document.querySelector("#wiederholung-klappe");
+    const wiederholungFormular = document.querySelector("#wiederholung-formular");
+    const wiederholungModell = document.querySelector("#wiederholung-modell");
+    const wiederholungKnopf = document.querySelector("#wiederholung-knopf");
+    const wiederholungModellstatus = document.querySelector("#wiederholung-modellstatus");
+    const wiederholungStatus = document.querySelector("#wiederholung-status");
+    const wiederholungErgebnis = document.querySelector("#wiederholung-ergebnis");
+    const wiederholungLauf = document.querySelector("#wiederholung-lauf");
+    let basisLaufId = null;
+    let wiederholungLaeuft = false;
+
+    function aktualisiereWiederholung() {
+      // Während des Aufrufs lässt sich kein zweiter Lauf versehentlich starten.
+      const gesperrt = wiederholungLaeuft || basisLaufId === null || antwortmodelle.size === 0;
+      wiederholungModell.disabled = gesperrt;
+      wiederholungKnopf.disabled = gesperrt || !antwortmodelle.has(wiederholungModell.value);
+    }
+
+    async function wiederholeLauf(ereignis) {
+      ereignis.preventDefault();
+      const auswahl = antwortmodelle.get(wiederholungModell.value);
+      if (wiederholungLaeuft || basisLaufId === null || !auswahl) return;
+
+      const basis = basisLaufId;
+      const detailStand = letzteDetailAnfrage;
+      wiederholungLaeuft = true;
+      aktualisiereWiederholung();
+      wiederholungErgebnis.hidden = true;
+      wiederholungStatus.textContent = "Neue Modellantwort wird angefordert …";
+
+      // Der Server liest Prompt und Fundstellen selbst. Wir senden nur die Modellwahl.
+      const anfrage = { anbieter: auswahl.anbieter };
+      if (auswahl.modell !== null) anfrage.modell = auswahl.modell;
+      try {
+        const antwort = await fetch(`/rag/laeufe/${encodeURIComponent(basis)}/erneut`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(anfrage),
+        });
+        const daten = await antwort.json().catch(() => null);
+        // Wurde inzwischen ein anderer Lauf geöffnet, gehört der neue Eintrag
+        // in die Historie, aber nicht in dessen Detailansicht.
+        if (detailStand !== letzteDetailAnfrage) {
+          if (antwort.ok) await ladeLaufhistorie();
+          return;
+        }
+        if (!antwort.ok) {
+          wiederholungStatus.textContent = typeof daten?.detail === "string"
+            ? daten.detail
+            : `Die Wiederholung ist fehlgeschlagen (HTTP ${antwort.status}).`;
+          return;
+        }
+
+        document.querySelector("#wiederholung-modellname").textContent = `${daten.anbieter} · ${daten.modell}`;
+        document.querySelector("#wiederholung-antwort").textContent = daten.antwort;
+        zeigeZitatwarnung("wiederholung-zitatwarnung", daten.zitatpruefung);
+        wiederholungLauf.href = `/rag/laeufe/${encodeURIComponent(daten.lauf_id)}`;
+        wiederholungLauf.textContent = `Neuen Lauf #${daten.lauf_id} ansehen`;
+        wiederholungErgebnis.hidden = false;
+        wiederholungStatus.textContent = `Lauf #${daten.lauf_id} gespeichert · Basislauf #${basis}.`;
+        await ladeLaufhistorie();
+      } catch (fehler) {
+        if (detailStand === letzteDetailAnfrage) {
+          wiederholungStatus.textContent = "Die Wiederholung konnte nicht geladen werden.";
+        }
+        console.error(fehler);
+      } finally {
+        wiederholungLaeuft = false;
+        aktualisiereWiederholung();
+      }
+    }
 
     function formatiereLaufMetadaten(lauf) {
       const zeit = new Date(lauf.requested_at_utc).toLocaleString("de-DE");
@@ -420,9 +543,10 @@
     function zeigeTechnik(ziel, lauf) {
       // Fülle eine Kopie der Vorlage. Beide Ansichten zeigen dieselben Felder.
       const inhalt = technikVorlage.content.cloneNode(true);
+      const wiederholt = lauf.basis_lauf_id != null;
       zeigeWerte(inhalt.querySelector("[data-zeiten]"), [
-        ["Zeit bis E5 bereit war", formatiereMesswert(lauf.e5_load_ms, " ms")],
-        ["Suche (E5 und PostgreSQL)", formatiereMesswert(lauf.retrieval_ms, " ms")],
+        ["Zeit bis E5 bereit war", wiederholt ? "übersprungen" : formatiereMesswert(lauf.e5_load_ms, " ms")],
+        ["Suche (E5 und PostgreSQL)", wiederholt ? "übersprungen" : formatiereMesswert(lauf.retrieval_ms, " ms")],
         ["Modellaufruf (lokal gemessen)", formatiereMesswert(lauf.client_duration_ms, " ms")],
         ["Verarbeitungszeit laut Anbieter", formatiereMesswert(lauf.provider_duration_ms, " ms")],
       ]);
@@ -478,6 +602,12 @@
 
     async function ladeLaufdetails(pfad) {
       const anfrageNummer = ++letzteDetailAnfrage;
+      basisLaufId = null;
+      wiederholungKlappe.open = false;
+      wiederholungModell.value = "";
+      wiederholungStatus.textContent = "";
+      wiederholungErgebnis.hidden = true;
+      aktualisiereWiederholung();
       laufDetails.hidden = false;
       detailInhalt.hidden = true;
       detailTitel.textContent = "Gespeicherter Lauf";
@@ -492,6 +622,11 @@
         detailTitel.textContent = `Gespeicherter Lauf #${lauf.id}`;
         document.querySelector("#detail-frage").textContent = lauf.question;
         document.querySelector("#detail-metadaten").textContent = formatiereLaufMetadaten(lauf);
+        detailBasis.hidden = lauf.basis_lauf_id == null;
+        if (!detailBasis.hidden) {
+          detailBasisLink.href = `/rag/laeufe/${encodeURIComponent(lauf.basis_lauf_id)}`;
+          detailBasisLink.textContent = `Basislauf #${lauf.basis_lauf_id} ansehen`;
+        }
         document.querySelector("#detail-antwort").textContent = lauf.response_text;
         zeigeZitatwarnung("detail-zitatwarnung", lauf.zitatpruefung);
         zeigeFundstellen(document.querySelector("#detail-fundstellen"), lauf.sources);
@@ -501,6 +636,8 @@
         document.querySelector("#detail-json").href = pfad;
         detailStatus.textContent = "";
         detailInhalt.hidden = false;
+        basisLaufId = lauf.id;
+        aktualisiereWiederholung();
       } catch (fehler) {
         if (anfrageNummer !== letzteDetailAnfrage) return;
         detailStatus.textContent = "Der gespeicherte Lauf konnte nicht geladen werden.";
@@ -566,6 +703,10 @@
     antwortmodellFeld.addEventListener("change", () => setzeKnopfsperre(anfrageLaeuft));
     modellLauf.addEventListener("click", oeffneLauflink);
     modellTechnik.addEventListener("toggle", ladeModellTechnik);
+    wiederholungFormular.addEventListener("submit", wiederholeLauf);
+    wiederholungModell.addEventListener("change", aktualisiereWiederholung);
+    wiederholungLauf.addEventListener("click", oeffneLauflink);
+    detailBasisLink.addEventListener("click", oeffneLauflink);
     setzeKnopfsperre(false);
     ladeAntwortmodelle();
     ladeLaufhistorie();
