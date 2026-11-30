@@ -10,7 +10,7 @@ from rag_run_storage import load_rag_run
 
 
 class RagWiederholungTests(unittest.TestCase):
-    def test_wiederholung_verwendet_alten_prompt_und_speichert_basis_id(self):
+    def test_wiederholung_uebernimmt_prompt_und_bestand_des_basislaufs(self):
         frage = "Welche Teilenummer ist belegt?"
         # Auch der Zeilenumbruch am Ende muss unverändert bleiben.
         prompt = "Gespeicherte Frage und Fundstellen mit Umlauten äöü.\n"
@@ -46,7 +46,7 @@ class RagWiederholungTests(unittest.TestCase):
         with TemporaryDirectory() as ordner:
             datenbank = Path(ordner) / "rag-test.sqlite3"
 
-            # Lege einen Basislauf über den normalen Antwortablauf an.
+            # Lege den Basislauf über den normalen Antwortablauf an.
             with patch(
                 "rag_ablauf.rufe_antwortmodell_auf", return_value=alte_antwort
             ):
@@ -58,16 +58,21 @@ class RagWiederholungTests(unittest.TestCase):
                     top_k=2,
                     suchmodell="e5-test",
                     suchstrategie="e5_kennung",
+                    bestand="foerdertechnik",
                     e5_load_ms=40,
                     retrieval_ms=8,
                     database_path=datenbank,
                 )
             basis_vorher = load_rag_run(datenbank, basis_id)
 
-            # Der Adapter wird ersetzt. Zitatprüfung und Speicherung laufen echt.
-            with patch(
-                "rag_ablauf.rufe_antwortmodell_auf", return_value=neue_antwort
-            ) as modellaufruf:
+            # Simuliere einen anderen Standard zur Zeit der Wiederholung.
+            # Nur der Modellaufruf ist ersetzt; SQLite und Zitatprüfung laufen echt.
+            with (
+                patch.dict("os.environ", {"RAG_BESTAND": "praxis"}),
+                patch(
+                    "rag_ablauf.rufe_antwortmodell_auf", return_value=neue_antwort
+                ) as modellaufruf,
+            ):
                 antwort, zitate, neue_id = wiederhole_rag_lauf(
                     basis_id,
                     anbieter="openrouter",
@@ -82,12 +87,13 @@ class RagWiederholungTests(unittest.TestCase):
                 max_output_tokens=1024,
             )
 
-            # Die Wiederholung erzeugt einen neuen Lauf und ändert den alten nicht.
+            # Die Wiederholung erhält eine eigene ID und ändert den Basislauf nicht.
             self.assertNotEqual(neue_id, basis_id)
             self.assertEqual(load_rag_run(datenbank, basis_id), basis_vorher)
             wiederholung = load_rag_run(datenbank, neue_id)
 
         self.assertEqual(wiederholung["basis_lauf_id"], basis_id)
+        self.assertEqual(wiederholung["bestand"], "foerdertechnik")
         for feld in (
             "question",
             "prompt",

@@ -8,7 +8,7 @@ from rag_zitate import pruefe_zitate
 
 
 # Das * bedeutet: Ab anbieter werden die Argumente mit ihrem Namen übergeben.
-# So sieht man beim Aufruf zum Beispiel direkt, welche Zahl die Ladezeit und welche die Suchdauer ist.
+# So sieht man beim Aufruf, welche Zahl die Ladezeit und welche die Suchdauer ist.
 def beantworte_und_speichere(
     frage,
     prompt,
@@ -22,11 +22,12 @@ def beantworte_und_speichere(
     suchstrategie=None,
     modell=None,
     basis_lauf_id=None,
+    bestand=None,
     database_path=RUN_DATABASE,
 ):
     """Gibt Modellantwort, Ergebnis der Zitatprüfung und SQLite-Lauf-ID zurück."""
 
-    # 1. Sende den vorbereiteten Prompt an GPT oder Gemini.
+    # 1. Sende den vorbereiteten Prompt an das gewählte Antwortmodell.
     # Beide OpenRouter-Modelle bekommen dasselbe Limit.
     # Die bisherigen Direktzugänge behalten ihr bisheriges Budget.
     token_limit = 1024 if anbieter == "openrouter" else 240
@@ -52,6 +53,7 @@ def beantworte_und_speichere(
         "retrieval_model": suchmodell,
         "search_strategy": suchstrategie,
         "basis_lauf_id": basis_lauf_id,
+        "bestand": bestand,
         "provider": anbieter,
         "model": ergebnis["model"],
         "max_output_tokens": token_limit,
@@ -68,7 +70,7 @@ def beantworte_und_speichere(
     }
     lauf_id = save_rag_run(database_path, lauf, fundstellen)
 
-    # Die CLI entscheidet, wie sie Antwort, Zitatprüfung und ID anzeigt.
+    # CLI und API entscheiden selbst, wie sie das Ergebnis ausgeben.
     return ergebnis, zitatpruefung, lauf_id
 
 
@@ -85,7 +87,7 @@ def wiederhole_rag_lauf(
         return None
 
     # Prompt und Ausschnitte kommen unverändert aus dem Basislauf.
-    # Suchmodell und Top-k beschreiben, woher die Ausschnitte stammen.
+    # Bestand, Suchmodell und Top-k beschreiben deren Herkunft.
     # Die Suchzeiten sind hier 0, weil keine neue Suche stattfindet.
     return beantworte_und_speichere(
         basis["question"],
@@ -99,5 +101,6 @@ def wiederhole_rag_lauf(
         e5_load_ms=0,
         retrieval_ms=0,
         basis_lauf_id=basis_lauf_id,
+        bestand=basis["bestand"],
         database_path=database_path,
     )

@@ -22,6 +22,8 @@ def save_rag_run(database_path, run, sources):
         "search_strategy": None,
         # Nur Wiederholungsläufe geben hier die ID ihres Basislaufs an.
         "basis_lauf_id": None,
+        # Ohne gesicherte Herkunft bleibt der Bestand unbekannt.
+        "bestand": None,
         **run,
         "sources_json": json.dumps(sources, ensure_ascii=False),
     }
@@ -55,7 +57,8 @@ def save_rag_run(database_path, run, sources):
                 api_status TEXT,
                 incomplete_reason TEXT,
                 search_strategy TEXT,
-                basis_lauf_id INTEGER
+                basis_lauf_id INTEGER,
+                bestand TEXT
             )
         """)
 
@@ -65,8 +68,10 @@ def save_rag_run(database_path, run, sources):
         if "search_strategy" not in spalten:
             db.execute("ALTER TABLE rag_runs ADD COLUMN search_strategy TEXT")
         if "basis_lauf_id" not in spalten:
-            # Bestehende Zeilen bleiben erhalten. Die neue Spalte ist dort NULL.
             db.execute("ALTER TABLE rag_runs ADD COLUMN basis_lauf_id INTEGER")
+        if "bestand" not in spalten:
+            # Alte Läufe bleiben erhalten. Ihre Herkunft ist weiterhin unbekannt.
+            db.execute("ALTER TABLE rag_runs ADD COLUMN bestand TEXT")
 
         # Die Platzhalternamen passen zu den Schlüsseln im Dictionary values.
         # Die Reihenfolge der Platzhalter entspricht der Reihenfolge der Spalten.
@@ -76,13 +81,13 @@ def save_rag_run(database_path, run, sources):
                 model, max_output_tokens, prompt, sources_json, response_text,
                 input_tokens, output_tokens, e5_load_ms, retrieval_ms,
                 client_duration_ms, provider_duration_ms, api_status,
-                incomplete_reason, search_strategy, basis_lauf_id
+                incomplete_reason, search_strategy, basis_lauf_id, bestand
             ) VALUES (
                 :requested_at_utc, :question, :top_k, :retrieval_model, :provider,
                 :model, :max_output_tokens, :prompt, :sources_json, :response_text,
                 :input_tokens, :output_tokens, :e5_load_ms, :retrieval_ms,
                 :client_duration_ms, :provider_duration_ms, :api_status,
-                :incomplete_reason, :search_strategy, :basis_lauf_id
+                :incomplete_reason, :search_strategy, :basis_lauf_id, :bestand
             )
         """, values)
         lauf_id = cursor.lastrowid
@@ -124,6 +129,7 @@ def load_rag_run(database_path, run_id):
     # Ergänze sie nur im gelesenen Dictionary. Vorhandene Werte bleiben erhalten.
     lauf.setdefault("search_strategy", None)
     lauf.setdefault("basis_lauf_id", None)
+    lauf.setdefault("bestand", None)
 
     # SQLite speichert die Quellen als JSON-Text; die Ansicht braucht die Liste.
     lauf["sources"] = json.loads(lauf.pop("sources_json"))
