@@ -17,9 +17,11 @@ def save_rag_run(database_path, run, sources):
     # Speichere die tatsächlichen Ausschnitte in ihrer Reihenfolge. Ein
     # späterer Neuimport nach PostgreSQL verändert diese Kopie nicht.
     values = {
-        # Ohne Strategieangabe speichert SQLite NULL.
-        # Enthält run eine Strategie, überschreibt sie diesen Standardwert.
+        # Werte aus run überschreiben die Standardwerte. Fehlt ein Wert,
+        # speichert SQLite für None den SQL-Wert NULL.
         "search_strategy": None,
+        # Nur Wiederholungsläufe geben hier die ID ihres Basislaufs an.
+        "basis_lauf_id": None,
         **run,
         "sources_json": json.dumps(sources, ensure_ascii=False),
     }
@@ -28,7 +30,7 @@ def save_rag_run(database_path, run, sources):
     # closing schließt danach die Datenbankverbindung.
     with closing(sqlite3.connect(path)) as db, db:
         # Reserviere den Schreibzugriff vor der Schema-Prüfung.
-        # So können zwei gleichzeitige Läufe die Spalte nicht doppelt anlegen.
+        # So können zwei gleichzeitige Läufe eine Spalte nicht doppelt anlegen.
         db.execute("BEGIN IMMEDIATE")
 
         db.execute("""
@@ -52,7 +54,8 @@ def save_rag_run(database_path, run, sources):
                 provider_duration_ms INTEGER,
                 api_status TEXT,
                 incomplete_reason TEXT,
-                search_strategy TEXT
+                search_strategy TEXT,
+                basis_lauf_id INTEGER
             )
         """)
 
@@ -61,21 +64,25 @@ def save_rag_run(database_path, run, sources):
         spalten = {zeile[1] for zeile in db.execute("PRAGMA table_info(rag_runs)")}
         if "search_strategy" not in spalten:
             db.execute("ALTER TABLE rag_runs ADD COLUMN search_strategy TEXT")
+        if "basis_lauf_id" not in spalten:
+            # Bestehende Zeilen bleiben erhalten. Die neue Spalte ist dort NULL.
+            db.execute("ALTER TABLE rag_runs ADD COLUMN basis_lauf_id INTEGER")
 
         # Die Platzhalternamen passen zu den Schlüsseln im Dictionary values.
+        # Die Reihenfolge der Platzhalter entspricht der Reihenfolge der Spalten.
         cursor = db.execute("""
             INSERT INTO rag_runs (
                 requested_at_utc, question, top_k, retrieval_model, provider,
                 model, max_output_tokens, prompt, sources_json, response_text,
                 input_tokens, output_tokens, e5_load_ms, retrieval_ms,
                 client_duration_ms, provider_duration_ms, api_status,
-                incomplete_reason, search_strategy
+                incomplete_reason, search_strategy, basis_lauf_id
             ) VALUES (
                 :requested_at_utc, :question, :top_k, :retrieval_model, :provider,
                 :model, :max_output_tokens, :prompt, :sources_json, :response_text,
                 :input_tokens, :output_tokens, :e5_load_ms, :retrieval_ms,
                 :client_duration_ms, :provider_duration_ms, :api_status,
-                :incomplete_reason, :search_strategy
+                :incomplete_reason, :search_strategy, :basis_lauf_id
             )
         """, values)
         lauf_id = cursor.lastrowid
@@ -113,9 +120,10 @@ def load_rag_run(database_path, run_id):
 
     lauf = dict(row)
 
-    # Vor dem ersten neuen Speichern kann die Spalte noch fehlen.
-    # Ergänze den Wert nur im gelesenen Dictionary, nicht in der Datenbank.
+    # In einer alten Datei können diese Spalten noch fehlen.
+    # Ergänze sie nur im gelesenen Dictionary. Vorhandene Werte bleiben erhalten.
     lauf.setdefault("search_strategy", None)
+    lauf.setdefault("basis_lauf_id", None)
 
     # SQLite speichert die Quellen als JSON-Text; die Ansicht braucht die Liste.
     lauf["sources"] = json.loads(lauf.pop("sources_json"))
