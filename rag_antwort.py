@@ -1,11 +1,25 @@
 """Wählt das Antwortmodell und führt den Aufruf für RAG aus."""
 
-from datetime import datetime, timezone
 from time import perf_counter
+from functools import partial
+from datetime import datetime, timezone
 
 
-def _waehle_antwort_adapter(anbieter):
+def _waehle_antwort_adapter(anbieter, modell=None):
     """Gibt die Modell-ID und die passende Aufruffunktion zurück."""
+    if anbieter == "openrouter":
+        from model_openrouter import OPENROUTER_MODELLE, rufe_openrouter_auf
+
+        if modell not in OPENROUTER_MODELLE:
+            raise ValueError(f"Wähle eine freigegebene OpenRouter-Modell-ID: {modell!r}")
+
+        # partial merkt sich die Modell-ID. Es sendet noch keine Anfrage.
+        # Beim späteren Aufruf fehlen nur noch der Prompt und das Tokenlimit.
+        return modell, partial(rufe_openrouter_auf, modell=modell)
+
+    if modell is not None:
+        raise ValueError("Für diesen Anschluss wird keine Modell-ID übergeben.")
+
     # Lade den Anbieter erst, wenn er wirklich ausgewählt wurde.
     # So muss z. B. bei einer GPT-Anfrage das Gemini-SDK nicht geladen werden.
     if anbieter == "gpt":
@@ -23,9 +37,9 @@ def _waehle_antwort_adapter(anbieter):
     raise ValueError(f"Unbekannter Modellanbieter: {anbieter}")
 
 
-def rufe_antwortmodell_auf(prompt, anbieter, *, max_output_tokens):
+def rufe_antwortmodell_auf(prompt, anbieter, *, max_output_tokens, modell=None):
     """Ruft das gewählte Modell auf und ergänzt gemeinsame Laufdaten."""
-    modell_id, sende_prompt = _waehle_antwort_adapter(anbieter)
+    modell_id, sende_prompt = _waehle_antwort_adapter(anbieter, modell)
 
     # Miss den eigentlichen Aufruf. Die Auswahl und der Import liegen davor.
     requested_at_utc = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
