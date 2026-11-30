@@ -63,14 +63,24 @@
       <form id="dokufrage-formular">
         <label for="frage">Frage</label>
         <textarea id="frage" rows="3" required></textarea>
+
         <fieldset>
           <legend>Suche</legend>
+
+          <label for="dokumentbestand">Dokumentbestand</label>
+          <select id="dokumentbestand" aria-describedby="bestand-hinweis" disabled>
+            <option value="">Serverstandard</option>
+          </select>
+          <small id="bestand-hinweis">Legt fest, in welchen Dokumenten gesucht wird.</small>
+          <p id="bestand-status" class="modell-status" role="status"></p>
+
           <label for="embedding-modell">Suchmodell für Embeddings</label>
           <select id="embedding-modell" aria-describedby="embedding-hinweis" disabled>
             <option value="e5">E5 · lokal</option>
           </select>
           <small id="embedding-hinweis">Bei OpenRouter wird die Suchfrage an den Anbieter gesendet. Der Dokumentbestand muss dafür mit OpenRouter importiert sein.</small>
           <p id="embedding-status" class="modell-status" role="status"></p>
+
           <label for="top-k">Trefferzahl</label>
           <input id="top-k" type="number" min="1" max="20" value="3" required>
           <p>
@@ -81,6 +91,7 @@
             <small id="kennung-hinweis">Wirkt bei einer einzelnen Kennung wie P-17 oder S-271.</small>
           </p>
         </fieldset>
+
         <fieldset>
           <legend>Antwort</legend>
           <label for="antwort-modell">Antwortmodell</label>
@@ -90,6 +101,7 @@
           <small id="modell-hinweis">Die Vorschau verwendet kein Antwortmodell.</small>
           <p id="modell-status" class="modell-status" role="status"></p>
         </fieldset>
+
         <div class="formular-zeile">
           <button id="vorschau-knopf" type="submit" disabled>Vorschau laden</button>
           <button id="antwort-knopf" type="submit" disabled>Antwort anfordern</button>
@@ -99,6 +111,7 @@
       <p id="vorschau-status" role="status"></p>
       <div id="vorschau-ergebnis" hidden>
         <p id="vorschau-frage"></p>
+        <p id="vorschau-bestand"></p>
         <p id="vorschau-suchmodell"></p>
         <div id="modell-ergebnis" hidden>
           <h3>Modellantwort</h3>
@@ -137,6 +150,7 @@
       <div id="detail-inhalt" hidden>
         <p id="detail-frage"></p>
         <p id="detail-metadaten"></p>
+        <p id="detail-bestand"></p>
         <p id="detail-basis" hidden><a id="detail-basis-link"></a></p>
         <h3>Antwort</h3>
         <p id="detail-antwort" class="quellentext"></p>
@@ -206,6 +220,8 @@
     const frageFeld = document.querySelector("#frage");
     const trefferFeld = document.querySelector("#top-k");
     const kennungFeld = document.querySelector("#kennung-vorziehen");
+    const bestandFeld = document.querySelector("#dokumentbestand");
+    const bestandStatus = document.querySelector("#bestand-status");
     const embeddingFeld = document.querySelector("#embedding-modell");
     const embeddingStatus = document.querySelector("#embedding-status");
     const antwortmodellFeld = document.querySelector("#antwort-modell");
@@ -215,6 +231,7 @@
     const vorschauStatus = document.querySelector("#vorschau-status");
     const vorschauErgebnis = document.querySelector("#vorschau-ergebnis");
     const vorschauFrage = document.querySelector("#vorschau-frage");
+    const vorschauBestand = document.querySelector("#vorschau-bestand");
     const vorschauSuchmodell = document.querySelector("#vorschau-suchmodell");
     const vorschauFundstellen = document.querySelector("#vorschau-fundstellen");
     const vorschauPrompt = document.querySelector("#vorschau-prompt");
@@ -227,6 +244,44 @@
     let aktuelleTechnik = null;
     let anfrageLaeuft = false;
     const antwortmodelle = new Map();
+
+    // Die API bestimmt die erlaubten IDs. Hier stehen nur die Anzeigenamen.
+    const bestandsnamen = {
+      beispiele: "Beispiele",
+      praxis: "Praxis",
+      foerdertechnik: "Fördertechnik",
+    };
+
+    function formatiereBestand(bestand) {
+      if (Object.hasOwn(bestandsnamen, bestand)) return bestandsnamen[bestand];
+      return bestand ?? "nicht erfasst";
+    }
+
+    async function ladeBestaende() {
+      try {
+        const antwort = await fetch("/rag/bestaende", { cache: "no-store" });
+        if (!antwort.ok) throw new Error(`HTTP ${antwort.status}`);
+        const daten = await antwort.json();
+
+        // Die Auswahl erst ändern, wenn der Katalog einen gültigen Standard enthält.
+        if (!Array.isArray(daten.bestaende) || !daten.bestaende.includes(daten.standard)) {
+          throw new Error("Der Bestandskatalog enthält keinen Standard.");
+        }
+        const optionen = daten.bestaende.map(bestand => {
+          const option = document.createElement("option");
+          option.value = bestand;
+          option.textContent = formatiereBestand(bestand);
+          return option;
+        });
+        bestandFeld.replaceChildren(...optionen);
+        bestandFeld.value = daten.standard;
+        bestandFeld.disabled = false;
+      } catch (fehler) {
+        // Die leere Option bleibt stehen. Ohne Bestand nutzt die API ihren Standard.
+        bestandStatus.textContent = "Bestandsliste konnte nicht geladen werden. Die Suche versucht es mit dem Serverstandard.";
+        console.error(fehler);
+      }
+    }
 
     async function ladeEmbeddingmodelle() {
       try {
@@ -290,7 +345,6 @@
         fuelleModellwahl(antwortmodellFeld);
         fuelleModellwahl(wiederholungModell, "Modell wählen …");
         antwortmodellFeld.disabled = antwortmodelle.size === 0;
-        // Bewahre die bisherige Standardauswahl, solange Gemini gelistet ist.
         if (antwortmodelle.has("gemini:")) antwortmodellFeld.value = "gemini:";
         modellStatus.textContent = antwortmodelle.size ? "" : "Keine Antwortmodelle verfügbar.";
         wiederholungModellstatus.textContent = modellStatus.textContent;
@@ -318,7 +372,7 @@
         const titel = document.createElement("strong");
         titel.textContent = `${fundstelle.datei}:${fundstelle.startzeile}-${fundstelle.endzeile}`;
 
-        // Runde den vorhandenen Suchwert nur für die Anzeige, ohne ihn umzurechnen.
+        // Runde den vorhandenen Suchwert nur für die Anzeige.
         const aehnlichkeit = document.createElement("span");
         aehnlichkeit.className = "aehnlichkeit";
         const wert = Number.isFinite(fundstelle.wert)
@@ -340,7 +394,8 @@
 
     function zeigeVorschau(daten) {
       vorschauFrage.textContent = daten.frage;
-      // Zeige die Antwort der API, auch wenn das Auswahlfeld inzwischen geändert wurde.
+      // Die API meldet, womit gesucht wurde. Die Auswahl kann sich inzwischen geändert haben.
+      vorschauBestand.textContent = `Dokumentbestand: ${formatiereBestand(daten.bestand)}`;
       vorschauSuchmodell.textContent = `Suchmodell: ${daten.retrieval_model ?? "nicht erfasst"}`;
       zeigeFundstellen(vorschauFundstellen, daten.fundstellen);
       vorschauPrompt.textContent = daten.prompt ?? "";
@@ -348,7 +403,6 @@
     }
 
     function zeigeZitatwarnung(zielId, zitatpruefung) {
-      // Alle Antwortansichten verwenden das Prüfergebnis aus der API.
       const warnung = document.getElementById(zielId);
       const warnliste = warnung.querySelector("ul");
       const unbekannt = zitatpruefung?.unbekannt ?? [];
@@ -399,16 +453,19 @@
         return;
       }
 
-      // Nur der Antwortknopf darf einen Anbieteraufruf auslösen.
+      // Nur „Antwort anfordern“ startet zusätzlich ein Antwortmodell.
       const mitAntwort = ereignis.submitter === antwortKnopf;
       const pfad = mitAntwort ? "/rag/antwort" : "/rag/vorschau";
-      // .checked ist true oder false. Beide Aktionen senden denselben Schalter.
       const anfrage = {
         frage,
         top_k: trefferFeld.valueAsNumber,
         kennung_vorziehen: kennungFeld.checked,
         embedding: embeddingFeld.value,
       };
+
+      // Bei einer leeren Auswahl entscheidet der Server über den Standard.
+      if (bestandFeld.value) anfrage.bestand = bestandFeld.value;
+
       if (mitAntwort) {
         const auswahl = antwortmodelle.get(antwortmodellFeld.value);
         if (!auswahl) {
@@ -442,7 +499,9 @@
 
         const daten = await antwort.json();
         if (daten.fundstellen.length === 0) {
-          vorschauStatus.textContent = "Keine Fundstellen gefunden.";
+          vorschauStatus.textContent = daten.bestand
+            ? `Keine Fundstellen im Dokumentbestand „${formatiereBestand(daten.bestand)}“ gefunden.`
+            : "Keine Fundstellen gefunden.";
           return;
         }
 
@@ -458,7 +517,6 @@
         vorschauStatus.textContent = "Die Anfrage konnte nicht geladen werden.";
         console.error(fehler);
       } finally {
-        // Nach Erfolg und Fehler sind beide Aktionen wieder verfügbar.
         setzeKnopfsperre(false);
       }
     }
@@ -471,6 +529,7 @@
     const detailTitel = document.querySelector("#detail-titel");
     const detailStatus = document.querySelector("#detail-status");
     const detailInhalt = document.querySelector("#detail-inhalt");
+    const detailBestand = document.querySelector("#detail-bestand");
     const detailBasis = document.querySelector("#detail-basis");
     const detailBasisLink = document.querySelector("#detail-basis-link");
     let letzteDetailAnfrage = 0;
@@ -505,7 +564,7 @@
       wiederholungErgebnis.hidden = true;
       wiederholungStatus.textContent = "Neue Modellantwort wird angefordert …";
 
-      // Der Server liest Prompt und Fundstellen selbst. Wir senden nur die Modellwahl.
+      // Bestand, Prompt und Fundstellen bleiben die des Basislaufs.
       const anfrage = { anbieter: auswahl.anbieter };
       if (auswahl.modell !== null) anfrage.modell = auswahl.modell;
       try {
@@ -515,8 +574,7 @@
           body: JSON.stringify(anfrage),
         });
         const daten = await antwort.json().catch(() => null);
-        // Wurde inzwischen ein anderer Lauf geöffnet, gehört der neue Eintrag
-        // in die Historie, aber nicht in dessen Detailansicht.
+        // Bei einem Laufwechsel gehört der neue Eintrag nur in die Historie.
         if (detailStand !== letzteDetailAnfrage) {
           if (antwort.ok) await ladeLaufhistorie();
           return;
@@ -559,7 +617,6 @@
     }
 
     function formatiereSuchstrategie(strategie) {
-      // Zeige die gespeicherte Entscheidung. Alte Läufe haben keinen Wert.
       switch (strategie) {
         case "e5":
           return "E5 · Kennungsoption aus";
@@ -591,10 +648,10 @@
     }
 
     function zeigeTechnik(ziel, lauf) {
-      // Fülle eine Kopie der Vorlage. Beide Ansichten zeigen dieselben Felder.
       const inhalt = technikVorlage.content.cloneNode(true);
       const wiederholt = lauf.basis_lauf_id != null;
       const nutztE5 = !lauf.search_strategy?.startsWith("openrouter");
+
       zeigeWerte(inhalt.querySelector("[data-zeiten]"), [
         ["Zeit bis E5 bereit war", wiederholt || !nutztE5 ? "übersprungen" : formatiereMesswert(lauf.e5_load_ms, " ms")],
         ["Suche (Fragevektor und PostgreSQL)", wiederholt ? "übersprungen" : formatiereMesswert(lauf.retrieval_ms, " ms")],
@@ -673,6 +730,9 @@
         detailTitel.textContent = `Gespeicherter Lauf #${lauf.id}`;
         document.querySelector("#detail-frage").textContent = lauf.question;
         document.querySelector("#detail-metadaten").textContent = formatiereLaufMetadaten(lauf);
+
+        // Bei alten Läufen bleibt der Bestand unbekannt, auch wenn heute einer gewählt ist.
+        detailBestand.textContent = `Dokumentbestand: ${formatiereBestand(lauf.bestand)}`;
         detailBasis.hidden = lauf.basis_lauf_id == null;
         if (!detailBasis.hidden) {
           detailBasisLink.href = `/rag/laeufe/${encodeURIComponent(lauf.basis_lauf_id)}`;
@@ -710,8 +770,7 @@
       const link = document.createElement("a");
       link.href = `/rag/laeufe/${encodeURIComponent(lauf.id)}`;
 
-      // Gespeicherte Fragen als Text einsetzen, damit der Browser sie nicht
-      // als HTML interpretiert.
+      // Gespeicherte Fragen bleiben Text und werden nicht als HTML interpretiert.
       link.textContent = `#${lauf.id} · ${lauf.question}`;
       link.addEventListener("click", oeffneLauflink);
 
@@ -725,12 +784,9 @@
     async function ladeLaufhistorie() {
       const anfrageNummer = ++letzteHistorienAnfrage;
       try {
-        // Die relative URL verwendet denselben Server wie die Startseite.
-        // Dadurch funktioniert sie auf dem Mac und auch über den SSH-Tunnel.
+        // Die relative URL funktioniert auch über den SSH-Tunnel.
         const antwort = await fetch("/rag/laeufe?limit=10", { cache: "no-store" });
-        if (!antwort.ok) {
-          throw new Error(`HTTP ${antwort.status}`);
-        }
+        if (!antwort.ok) throw new Error(`HTTP ${antwort.status}`);
 
         const daten = await antwort.json();
         // Eine ältere Antwort darf eine frischere Liste nicht überschreiben.
@@ -759,6 +815,7 @@
     wiederholungLauf.addEventListener("click", oeffneLauflink);
     detailBasisLink.addEventListener("click", oeffneLauflink);
     setzeKnopfsperre(false);
+    ladeBestaende();
     ladeEmbeddingmodelle();
     ladeAntwortmodelle();
     ladeLaufhistorie();
