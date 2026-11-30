@@ -65,6 +65,12 @@
         <textarea id="frage" rows="3" required></textarea>
         <fieldset>
           <legend>Suche</legend>
+          <label for="embedding-modell">Suchmodell für Embeddings</label>
+          <select id="embedding-modell" aria-describedby="embedding-hinweis" disabled>
+            <option value="e5">E5 · lokal</option>
+          </select>
+          <small id="embedding-hinweis">Bei OpenRouter wird die Suchfrage an den Anbieter gesendet. Der Dokumentbestand muss dafür mit OpenRouter importiert sein.</small>
+          <p id="embedding-status" class="modell-status" role="status"></p>
           <label for="top-k">Trefferzahl</label>
           <input id="top-k" type="number" min="1" max="20" value="3" required>
           <p>
@@ -93,6 +99,7 @@
       <p id="vorschau-status" role="status"></p>
       <div id="vorschau-ergebnis" hidden>
         <p id="vorschau-frage"></p>
+        <p id="vorschau-suchmodell"></p>
         <div id="modell-ergebnis" hidden>
           <h3>Modellantwort</h3>
           <p id="modell-text" class="quellentext"></p>
@@ -199,6 +206,8 @@
     const frageFeld = document.querySelector("#frage");
     const trefferFeld = document.querySelector("#top-k");
     const kennungFeld = document.querySelector("#kennung-vorziehen");
+    const embeddingFeld = document.querySelector("#embedding-modell");
+    const embeddingStatus = document.querySelector("#embedding-status");
     const antwortmodellFeld = document.querySelector("#antwort-modell");
     const modellStatus = document.querySelector("#modell-status");
     const vorschauKnopf = document.querySelector("#vorschau-knopf");
@@ -206,6 +215,7 @@
     const vorschauStatus = document.querySelector("#vorschau-status");
     const vorschauErgebnis = document.querySelector("#vorschau-ergebnis");
     const vorschauFrage = document.querySelector("#vorschau-frage");
+    const vorschauSuchmodell = document.querySelector("#vorschau-suchmodell");
     const vorschauFundstellen = document.querySelector("#vorschau-fundstellen");
     const vorschauPrompt = document.querySelector("#vorschau-prompt");
     const modellErgebnis = document.querySelector("#modell-ergebnis");
@@ -217,6 +227,37 @@
     let aktuelleTechnik = null;
     let anfrageLaeuft = false;
     const antwortmodelle = new Map();
+
+    async function ladeEmbeddingmodelle() {
+      try {
+        const antwort = await fetch("/rag/embeddingmodelle", { cache: "no-store" });
+        if (!antwort.ok) throw new Error(`HTTP ${antwort.status}`);
+        const daten = await antwort.json();
+
+        // Erst die Liste prüfen. Bei einem Fehler bleibt E5 aus dem HTML verfügbar.
+        if (!daten.modelle.some(eintrag => eintrag.id === daten.standard)) {
+          throw new Error("Der Modellkatalog enthält keinen Standard.");
+        }
+        const optionen = daten.modelle.map(eintrag => {
+          const option = document.createElement("option");
+          option.value = eintrag.id;
+          if (eintrag.id === "e5") {
+            option.textContent = "E5 · lokal";
+          } else if (eintrag.id === "openrouter") {
+            option.textContent = `OpenRouter · ${eintrag.modell.split("/").at(-1)}`;
+          } else {
+            option.textContent = eintrag.modell;
+          }
+          return option;
+        });
+        embeddingFeld.replaceChildren(...optionen);
+        embeddingFeld.value = daten.standard;
+        embeddingFeld.disabled = false;
+      } catch (fehler) {
+        embeddingStatus.textContent = "Suchmodellauswahl konnte nicht geladen werden. E5 bleibt aktiv.";
+        console.error(fehler);
+      }
+    }
 
     function fuelleModellwahl(feld, platzhalter = "") {
       feld.replaceChildren();
@@ -299,6 +340,8 @@
 
     function zeigeVorschau(daten) {
       vorschauFrage.textContent = daten.frage;
+      // Zeige die Antwort der API, auch wenn das Auswahlfeld inzwischen geändert wurde.
+      vorschauSuchmodell.textContent = `Suchmodell: ${daten.retrieval_model ?? "nicht erfasst"}`;
       zeigeFundstellen(vorschauFundstellen, daten.fundstellen);
       vorschauPrompt.textContent = daten.prompt ?? "";
       vorschauErgebnis.hidden = false;
@@ -364,6 +407,7 @@
         frage,
         top_k: trefferFeld.valueAsNumber,
         kennung_vorziehen: kennungFeld.checked,
+        embedding: embeddingFeld.value,
       };
       if (mitAntwort) {
         const auswahl = antwortmodelle.get(antwortmodellFeld.value);
@@ -523,6 +567,12 @@
           return "E5 · Kennungsoption ausgeführt";
         case "e5_kennung_uebersprungen":
           return "E5 · Kennungsoption übersprungen";
+        case "openrouter":
+          return "OpenRouter · Kennungsoption aus";
+        case "openrouter_kennung":
+          return "OpenRouter · Kennungsoption ausgeführt";
+        case "openrouter_kennung_uebersprungen":
+          return "OpenRouter · Kennungsoption übersprungen";
         default:
           return strategie ?? "nicht erfasst";
       }
@@ -544,9 +594,10 @@
       // Fülle eine Kopie der Vorlage. Beide Ansichten zeigen dieselben Felder.
       const inhalt = technikVorlage.content.cloneNode(true);
       const wiederholt = lauf.basis_lauf_id != null;
+      const nutztE5 = !lauf.search_strategy?.startsWith("openrouter");
       zeigeWerte(inhalt.querySelector("[data-zeiten]"), [
-        ["Zeit bis E5 bereit war", wiederholt ? "übersprungen" : formatiereMesswert(lauf.e5_load_ms, " ms")],
-        ["Suche (E5 und PostgreSQL)", wiederholt ? "übersprungen" : formatiereMesswert(lauf.retrieval_ms, " ms")],
+        ["Zeit bis E5 bereit war", wiederholt || !nutztE5 ? "übersprungen" : formatiereMesswert(lauf.e5_load_ms, " ms")],
+        ["Suche (Fragevektor und PostgreSQL)", wiederholt ? "übersprungen" : formatiereMesswert(lauf.retrieval_ms, " ms")],
         ["Modellaufruf (lokal gemessen)", formatiereMesswert(lauf.client_duration_ms, " ms")],
         ["Verarbeitungszeit laut Anbieter", formatiereMesswert(lauf.provider_duration_ms, " ms")],
       ]);
@@ -708,6 +759,7 @@
     wiederholungLauf.addEventListener("click", oeffneLauflink);
     detailBasisLink.addEventListener("click", oeffneLauflink);
     setzeKnopfsperre(false);
+    ladeEmbeddingmodelle();
     ladeAntwortmodelle();
     ladeLaufhistorie();
   </script>
