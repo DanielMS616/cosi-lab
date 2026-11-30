@@ -17,7 +17,7 @@ from modell_fehler import (
     ModellzeitUeberschritten,
 )
 from rag_ablauf import beantworte_und_speichere, wiederhole_rag_lauf
-from rag_embeddings import E5_MODELL
+from rag_embeddings import EMBEDDING_MODELLE
 from rag_prompt import baue_prompt
 from rag_run_storage import RUN_DATABASE, list_rag_runs, load_rag_run
 from rag_zitate import pruefe_zitate
@@ -56,6 +56,19 @@ def lese_antwortmodelle():
         })
 
     return {"modelle": modelle}
+
+
+@app.get("/rag/embeddingmodelle")
+def lese_embeddingmodelle():
+    """Gibt die vom Suchablauf unterstützten Embedding-Modelle zurück."""
+    # Beide Einträge sind auswählbar; der Katalog prüft keine Schlüssel oder Tabellen.
+    return {
+        "standard": "e5",
+        "modelle": [
+            {"id": alias, "modell": modell}
+            for alias, modell in EMBEDDING_MODELLE.items()
+        ],
+    }
 
 
 @app.get("/rag/laeufe")
@@ -106,7 +119,9 @@ class VorschauAnfrage(BaseModel):
 
     # Standard: drei Treffer. Die API gibt höchstens 20 Fundstellen zurück.
     top_k: int = Field(default=3, ge=1, le=20, strict=True)
-    # Ohne Angabe bleibt die bisherige E5-Reihenfolge erhalten.
+    # Bestehende Clients, die kein Suchmodell senden, nutzen weiterhin E5.
+    embedding: Literal["e5", "openrouter"] = "e5"
+    # Die Kennungsoption ist unabhängig vom Embedding-Modell.
     kennung_vorziehen: bool = Field(default=False, strict=True)
 
 
@@ -135,8 +150,8 @@ def pruefe_antwortmodell(anbieter, modell):
         raise HTTPException(status_code=422, detail="Dieser Anschluss erwartet keine Modell-ID.")
 
 
-def suche_fuer_api(frage, top_k, *, kennung_vorziehen=False):
-    """Ruft die gemeinsame Suche auf und meldet Datenbankfehler per HTTP."""
+def suche_fuer_api(frage, top_k, *, kennung_vorziehen=False, embedding="e5"):
+    """Ruft die gemeinsame Suche auf und meldet Fehler per HTTP."""
     # Erst hier die Suchabhängigkeiten laden. Der Abruf aus SQLite braucht sie nicht.
     from psycopg import OperationalError
     from psycopg.errors import UndefinedTable
@@ -144,18 +159,28 @@ def suche_fuer_api(frage, top_k, *, kennung_vorziehen=False):
     from rag_suche import suche_fuer_frage_mit_strategie
 
     try:
-        return suche_fuer_frage_mit_strategie(
-            frage, top_k, kennung_vorziehen=kennung_vorziehen
-        )
+        # Eine OpenRouter-Suche kann bereits beim Erzeugen des Fragevektors scheitern.
+        with melde_modellfehler_per_http():
+            return suche_fuer_frage_mit_strategie(
+                frage, top_k, kennung_vorziehen=kennung_vorziehen, embedding=embedding
+            )
     except SystemExit as fehler:
         # Die bisherige Suche beendet die CLI, wenn das Datenbankpasswort fehlt.
         # Hier melden wir den Fehler per HTTP, damit der Server weiterläuft.
         raise HTTPException(
             status_code=503, detail="Prüfe RAG_POSTGRES_PASSWORD in der lokalen .env."
         ) from fehler
-    except (OperationalError, UndefinedTable) as fehler:
+    except UndefinedTable as fehler:
         raise HTTPException(
-            status_code=503, detail="Prüfe PostgreSQL und führe bei Bedarf rag_import.py aus."
+            status_code=503,
+            detail=(
+                "Die Vektortabelle fehlt im gewählten Dokumentbestand. "
+                f"Führe zuerst rag_import.py --embedding {embedding} aus."
+            ),
+        ) from fehler
+    except OperationalError as fehler:
+        raise HTTPException(
+            status_code=503, detail="Die Dokumentdatenbank ist nicht erreichbar. Prüfe PostgreSQL."
         ) from fehler
 
 
@@ -168,7 +193,10 @@ def bereite_rag_anfrage_vor(anfrage):
 
     # Beim Speichern des Laufs brauchen wir zusätzlich die beiden Messwerte.
     fundstellen, e5_load_ms, retrieval_ms, suchstrategie = suche_fuer_api(
-        frage, anfrage.top_k, kennung_vorziehen=anfrage.kennung_vorziehen
+        frage,
+        anfrage.top_k,
+        kennung_vorziehen=anfrage.kennung_vorziehen,
+        embedding=anfrage.embedding,
     )
 
     # Ein leerer Suchbestand liefert keine Fundstellen und deshalb keinen Prompt.
@@ -176,6 +204,7 @@ def bereite_rag_anfrage_vor(anfrage):
     vorschau = {
         "frage": frage,
         "top_k": anfrage.top_k,
+        "retrieval_model": EMBEDDING_MODELLE[anfrage.embedding],
         "search_strategy": suchstrategie,
         "fundstellen": fundstellen,
         "prompt": prompt,
@@ -192,7 +221,7 @@ def erstelle_vorschau(anfrage: VorschauAnfrage):
 
 @contextmanager
 def melde_modellfehler_per_http():
-    """Übersetzt Modellfehler in HTTP-Antworten für beide Antwortwege."""
+    """Übersetzt Modellfehler bei Embeddings und Antworten in HTTP-Antworten."""
     try:
         # An dieser Stelle führt Python den Code aus dem with-Block aus.
         yield
@@ -235,7 +264,7 @@ def erstelle_antwort(anfrage: AntwortAnfrage):
             vorschau["fundstellen"],
             anbieter=anfrage.anbieter,
             top_k=anfrage.top_k,
-            suchmodell=E5_MODELL,
+            suchmodell=vorschau["retrieval_model"],
             suchstrategie=vorschau["search_strategy"],
             e5_load_ms=e5_load_ms,
             retrieval_ms=retrieval_ms,
