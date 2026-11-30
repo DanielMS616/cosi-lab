@@ -16,9 +16,16 @@ from modell_fehler import (
 OPENROUTER_MODELLE = ("openai/gpt-4o-mini", "openai/gpt-5-mini")
 
 
+class OpenRouterAufrufFehlgeschlagen(RuntimeError):
+    """Transportiert eine verständliche Fehlermeldung zur API."""
+
+    def __init__(self, meldung, *, http_status=502):
+        super().__init__(meldung)
+        self.http_status = http_status
+
+
 def rufe_openrouter_auf(prompt, *, modell, max_output_tokens):
     """Gibt Antworttext und Messwerte im gemeinsamen RAG-Format zurück."""
-
     if modell not in OPENROUTER_MODELLE:
         raise ValueError(f"Nicht freigegebene OpenRouter-Modell-ID: {modell!r}")
 
@@ -54,24 +61,27 @@ def rufe_openrouter_auf(prompt, *, modell, max_output_tokens):
             "Verbindung zu OpenRouter fehlgeschlagen."
         ) from fehler
     except APIStatusError as fehler:
-        # Die HTTP-Nummer hilft bei der Diagnose. Die rohe Antwort geben wir nicht aus.
-        raise RuntimeError(
-            f"OpenRouter hat den Aufruf abgelehnt (HTTP {fehler.status_code})."
+        # Ein Anfragelimit soll auch bei uns als 429 erkennbar bleiben.
+        # Die rohe Antwort des Anbieters geben wir nicht aus.
+        http_status = 429 if fehler.status_code == 429 else 502
+        raise OpenRouterAufrufFehlgeschlagen(
+            f"OpenRouter hat den Aufruf abgelehnt (HTTP {fehler.status_code}).",
+            http_status=http_status,
         ) from None
 
-    if not antwort.choices:
-        raise RuntimeError("OpenRouter hat keine Antwort geliefert.")
+    # Erst nach dem gesamten try/except-Block prüfen wir die Antwort.
+    if not getattr(antwort, "choices", None):
+        raise OpenRouterAufrufFehlgeschlagen("OpenRouter hat keine Antwort geliefert.")
 
     auswahl = antwort.choices[0]
     text = auswahl.message.content
     if not text or not text.strip():
-        raise RuntimeError(
+        raise OpenRouterAufrufFehlgeschlagen(
             f"OpenRouter lieferte keinen Antworttext. Grund: {auswahl.finish_reason}."
         )
 
-    # Übersetze die Antwort in dieselben Felder, die RAG schon verwendet.
     # Fehlende Tokenzahlen bleiben unbekannt statt als 0 gespeichert zu werden.
-    usage = antwort.usage
+    usage = getattr(antwort, "usage", None)
     fertig = auswahl.finish_reason == "stop"
     return {
         "text": text,

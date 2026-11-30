@@ -18,14 +18,23 @@ def beantworte_und_speichere(
     e5_load_ms,
     retrieval_ms,
     suchstrategie=None,
+    modell=None,
     database_path=RUN_DATABASE,
 ):
     """Gibt Modellantwort, Ergebnis der Zitatprüfung und SQLite-Lauf-ID zurück."""
+
     # 1. Sende den vorbereiteten Prompt an GPT oder Gemini.
-    token_limit = 240
-    ergebnis = rufe_antwortmodell_auf(
-        prompt, anbieter, max_output_tokens=token_limit
-    )
+    # Beide OpenRouter-Modelle bekommen dasselbe Limit.
+    # Die bisherigen Direktzugänge behalten ihr bisheriges Budget.
+    token_limit = 1024 if anbieter == "openrouter" else 240
+
+    # Dieses Dictionary enthält die benannten Argumente für den Aufruf.
+    # Ohne explizite Modellwahl bleibt der bisherige Aufruf unverändert.
+    aufrufoptionen = {"max_output_tokens": token_limit}
+    if modell is not None:
+        aufrufoptionen["modell"] = modell
+
+    ergebnis = rufe_antwortmodell_auf(prompt, anbieter, **aufrufoptionen)
 
     # 2. Prüfe Zitate nur gegen die Ausschnitte, die im Prompt standen.
     zitatpruefung = pruefe_zitate(ergebnis["text"], fundstellen)
