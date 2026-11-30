@@ -85,3 +85,66 @@ class ModellwahlTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(antwort.status_code, 429)
         self.assertEqual(antwort.json()["detail"], "Anfragelimit")
         self.assertFalse(self.datenbank.exists())
+
+    async def test_wiederholung_speichert_neuen_lauf_ohne_suche(self):
+        modell = OPENROUTER_MODELLE[-1]
+        modellantwort = {
+            "text": "S-413",
+            "model": "gpt-test",
+            "requested_at_utc": "2026-11-30T09:00:00+00:00",
+            "client_duration_ms": 24,
+        }
+        with (
+            patch("rag_api.RUN_DATABASE", self.datenbank),
+            patch(
+                "rag_api.suche_fuer_api", return_value=(FUNDSTELLEN, 0, 12, "e5")
+            ) as suche,
+            patch("rag_ablauf.rufe_antwortmodell_auf", return_value=modellantwort) as aufruf,
+        ):
+            erster_post = await self.client.post(
+                "/rag/antwort", json={"frage": FRAGE, "anbieter": "gpt"}
+            )
+            self.assertEqual(erster_post.status_code, 200, erster_post.text)
+            basis = erster_post.json()
+            basis_id = basis["lauf_id"]
+
+            # Ab hier zählen nur die Aufrufe für die Wiederholung.
+            suche.reset_mock()
+            aufruf.reset_mock()
+            aufruf.return_value = {**modellantwort, "model": modell}
+            wiederholung = await self.client.post(
+                f"/rag/laeufe/{basis_id}/erneut",
+                json={"anbieter": "openrouter", "modell": modell},
+            )
+
+            self.assertEqual(wiederholung.status_code, 201, wiederholung.text)
+            daten = wiederholung.json()
+            self.assertEqual(daten["basis_lauf_id"], basis_id)
+            self.assertNotEqual(daten["lauf_id"], basis_id)
+            suche.assert_not_called()
+            aufruf.assert_called_once_with(
+                basis["prompt"], "openrouter", max_output_tokens=1024, modell=modell
+            )
+
+            detail = await self.client.get(f"/rag/laeufe/{daten['lauf_id']}")
+            self.assertEqual(detail.status_code, 200, detail.text)
+            self.assertEqual(detail.json()["basis_lauf_id"], basis_id)
+            self.assertEqual(detail.json()["model"], modell)
+
+    async def test_wiederholung_lehnt_ungueltige_anfragen_ab(self):
+        pfad = "/rag/laeufe/62/erneut"
+        with (
+            patch("rag_api.RUN_DATABASE", self.datenbank),
+            patch("rag_ablauf.rufe_antwortmodell_auf") as aufruf,
+        ):
+            for eingabe, status in (
+                ({"anbieter": "gpt", "prompt": "Andere Frage"}, 422),
+                ({"anbieter": "openrouter", "modell": "nicht-freigegeben"}, 422),
+                ({"anbieter": "gpt"}, 404),
+            ):
+                with self.subTest(eingabe=eingabe):
+                    antwort = await self.client.post(pfad, json=eingabe)
+                    self.assertEqual(antwort.status_code, status, antwort.text)
+
+        aufruf.assert_not_called()
+        self.assertFalse(self.datenbank.exists())

@@ -2,12 +2,13 @@
 
 import pathlib
 import sqlite3
+from contextlib import contextmanager
 from json import JSONDecodeError
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Path, Query
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from model_openrouter import OPENROUTER_MODELLE, OpenRouterAufrufFehlgeschlagen
 from modell_fehler import (
@@ -15,7 +16,7 @@ from modell_fehler import (
     ModellverbindungFehlgeschlagen,
     ModellzeitUeberschritten,
 )
-from rag_ablauf import beantworte_und_speichere
+from rag_ablauf import beantworte_und_speichere, wiederhole_rag_lauf
 from rag_embeddings import E5_MODELL
 from rag_prompt import baue_prompt
 from rag_run_storage import RUN_DATABASE, list_rag_runs, load_rag_run
@@ -65,8 +66,7 @@ def lese_rag_laeufe(limit: Annotated[int, Query(ge=1, le=100)] = 10):
         laeufe = list_rag_runs(RUN_DATABASE, limit)
     except sqlite3.Error as fehler:
         raise HTTPException(
-            status_code=500,
-            detail="Die RAG-Läufe konnten nicht gelesen werden.",
+            status_code=500, detail="Die RAG-Läufe konnten nicht gelesen werden."
         ) from fehler
 
     # Auch ohne gespeicherte Läufe ist die Übersicht eine erfolgreiche Antwort.
@@ -75,7 +75,7 @@ def lese_rag_laeufe(limit: Annotated[int, Query(ge=1, le=100)] = 10):
 
 @app.get("/rag/laeufe/{lauf_id}")
 def lese_rag_lauf(lauf_id: Annotated[int, Path(ge=1, le=GROESSTE_LAUF_ID)]):
-    """Liest einen gespeicherten Lauf und gibt ihn als JSON zurück."""
+    """Liest einen gespeicherten RAG-Lauf und gibt ihn als JSON zurück."""
     # Wenn es noch keine Datenbank gibt, gibt es auch keinen gespeicherten Lauf.
     if not RUN_DATABASE.exists():
         raise HTTPException(status_code=404, detail="Es gibt noch keine RAG-Läufe.")
@@ -86,17 +86,13 @@ def lese_rag_lauf(lauf_id: Annotated[int, Path(ge=1, le=GROESSTE_LAUF_ID)]):
     except (sqlite3.Error, JSONDecodeError) as fehler:
         # Ein Lesefehler ist etwas anderes als eine unbekannte ID.
         raise HTTPException(
-            status_code=500,
-            detail="Der RAG-Lauf konnte nicht gelesen werden.",
+            status_code=500, detail="Der RAG-Lauf konnte nicht gelesen werden."
         ) from fehler
 
     if lauf is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"RAG-Lauf {lauf_id} nicht gefunden.",
-        )
+        raise HTTPException(status_code=404, detail=f"RAG-Lauf {lauf_id} nicht gefunden.")
 
-    # Prüfe die gespeicherte Antwort gegen die Quellen desselben Laufs.
+    # Wie in der Terminalansicht: Prüfe die Antwort gegen ihre damaligen Quellen.
     lauf["zitatpruefung"] = pruefe_zitate(lauf["response_text"], lauf["sources"])
 
     # FastAPI wandelt das Dictionary in eine JSON-Antwort um.
@@ -110,34 +106,33 @@ class VorschauAnfrage(BaseModel):
 
     # Standard: drei Treffer. Die API gibt höchstens 20 Fundstellen zurück.
     top_k: int = Field(default=3, ge=1, le=20, strict=True)
-
     # Ohne Angabe bleibt die bisherige E5-Reihenfolge erhalten.
     kennung_vorziehen: bool = Field(default=False, strict=True)
 
 
 class AntwortAnfrage(VorschauAnfrage):
-    """Ergänzt die Suchanfrage um die Wahl des Antwortmodells."""
+    """Ergänzt Frage und Trefferzahl um die Wahl des Anbieters."""
 
     anbieter: Literal["gpt", "gemini", "openrouter"]
+    modell: str | None = None
 
-    # Die bisherigen Direktzugänge wählen ihr Modell selbst.
-    # Bei OpenRouter muss der Aufrufer eine Modell-ID angeben.
+
+class WiederholungAnfrage(BaseModel):
+    """Beim Wiederholen kann nur das Antwortmodell gewählt werden."""
+
+    # Frage, Prompt und Quellen kommen aus SQLite. Weitere Felder sind ein Fehler.
+    model_config = ConfigDict(extra="forbid")
+    anbieter: Literal["gpt", "gemini", "openrouter"]
     modell: str | None = None
 
 
 def pruefe_antwortmodell(anbieter, modell):
-    """Lehnt unzulässige Kombinationen vor Suche und Modellaufruf ab."""
+    """Prüft die Kombination, bevor Suche oder Modellaufruf starten."""
     if anbieter == "openrouter":
         if modell not in OPENROUTER_MODELLE:
-            raise HTTPException(
-                status_code=422,
-                detail="Wähle ein freigegebenes OpenRouter-Modell.",
-            )
+            raise HTTPException(status_code=422, detail="Wähle ein freigegebenes OpenRouter-Modell.")
     elif modell is not None:
-        raise HTTPException(
-            status_code=422,
-            detail="Dieser Anschluss erwartet keine Modell-ID.",
-        )
+        raise HTTPException(status_code=422, detail="Dieser Anschluss erwartet keine Modell-ID.")
 
 
 def suche_fuer_api(frage, top_k, *, kennung_vorziehen=False):
@@ -156,18 +151,16 @@ def suche_fuer_api(frage, top_k, *, kennung_vorziehen=False):
         # Die bisherige Suche beendet die CLI, wenn das Datenbankpasswort fehlt.
         # Hier melden wir den Fehler per HTTP, damit der Server weiterläuft.
         raise HTTPException(
-            status_code=503,
-            detail="Prüfe RAG_POSTGRES_PASSWORD in der lokalen .env.",
+            status_code=503, detail="Prüfe RAG_POSTGRES_PASSWORD in der lokalen .env."
         ) from fehler
     except (OperationalError, UndefinedTable) as fehler:
         raise HTTPException(
-            status_code=503,
-            detail="Prüfe PostgreSQL und führe bei Bedarf rag_import.py aus.",
+            status_code=503, detail="Prüfe PostgreSQL und führe bei Bedarf rag_import.py aus."
         ) from fehler
 
 
 def bereite_rag_anfrage_vor(anfrage):
-    """Bereitet Fundstellen und Prompt für beide POST-Endpunkte vor."""
+    """Bereitet Fundstellen und Prompt für Vorschau und neue Antworten vor."""
     # Leerzeichen am Rand entfernen. Eine leere Frage soll keine Suche auslösen.
     frage = anfrage.frage.strip()
     if not frage:
@@ -183,9 +176,9 @@ def bereite_rag_anfrage_vor(anfrage):
     vorschau = {
         "frage": frage,
         "top_k": anfrage.top_k,
+        "search_strategy": suchstrategie,
         "fundstellen": fundstellen,
         "prompt": prompt,
-        "search_strategy": suchstrategie,
     }
     return vorschau, e5_load_ms, retrieval_ms
 
@@ -197,10 +190,26 @@ def erstelle_vorschau(anfrage: VorschauAnfrage):
     return vorschau
 
 
+@contextmanager
+def melde_modellfehler_per_http():
+    """Übersetzt Modellfehler in HTTP-Antworten für beide Antwortwege."""
+    try:
+        # An dieser Stelle führt Python den Code aus dem with-Block aus.
+        yield
+    except ModellschluesselFehlt as fehler:
+        # Die Meldung enthält nur den Variablennamen, keinen Schlüsselwert.
+        raise HTTPException(status_code=503, detail=str(fehler)) from fehler
+    except ModellverbindungFehlgeschlagen as fehler:
+        raise HTTPException(status_code=502, detail=str(fehler)) from fehler
+    except ModellzeitUeberschritten as fehler:
+        raise HTTPException(status_code=504, detail=str(fehler)) from fehler
+    except OpenRouterAufrufFehlgeschlagen as fehler:
+        raise HTTPException(status_code=fehler.http_status, detail=str(fehler)) from fehler
+
+
 @app.post("/rag/antwort")
 def erstelle_antwort(anfrage: AntwortAnfrage):
     """Beantwortet eine Frage anhand der Fundstellen und speichert den Lauf."""
-    # Bei einer ungültigen Modellwahl fallen weder Suche noch Modellaufruf an.
     pruefe_antwortmodell(anfrage.anbieter, anfrage.modell)
     vorschau, e5_load_ms, retrieval_ms = bereite_rag_anfrage_vor(anfrage)
 
@@ -219,7 +228,7 @@ def erstelle_antwort(anfrage: AntwortAnfrage):
         return antwortdaten
 
     # Dieselbe Funktion wie in der CLI: aufrufen, Zitate prüfen, speichern.
-    try:
+    with melde_modellfehler_per_http():
         ergebnis, zitatpruefung, lauf_id = beantworte_und_speichere(
             vorschau["frage"],
             vorschau["prompt"],
@@ -227,27 +236,14 @@ def erstelle_antwort(anfrage: AntwortAnfrage):
             anbieter=anfrage.anbieter,
             top_k=anfrage.top_k,
             suchmodell=E5_MODELL,
+            suchstrategie=vorschau["search_strategy"],
             e5_load_ms=e5_load_ms,
             retrieval_ms=retrieval_ms,
             database_path=RUN_DATABASE,
-            suchstrategie=vorschau["search_strategy"],
             modell=anfrage.modell,
         )
-    except ModellschluesselFehlt as fehler:
-        # Die Meldung enthält nur den Variablennamen, keinen Schlüsselwert.
-        raise HTTPException(status_code=503, detail=str(fehler)) from fehler
-    except ModellverbindungFehlgeschlagen as fehler:
-        # Unsere feste Meldung enthält keine Antwort oder Details des Anbieters.
-        raise HTTPException(status_code=502, detail=str(fehler)) from fehler
-    except ModellzeitUeberschritten as fehler:
-        raise HTTPException(status_code=504, detail=str(fehler)) from fehler
-    except OpenRouterAufrufFehlgeschlagen as fehler:
-        # Der Adapter gibt vor, welchen HTTP-Status die API melden soll.
-        raise HTTPException(
-            status_code=fehler.http_status, detail=str(fehler)
-        ) from fehler
 
-    # Fülle die Antwortfelder erst, wenn der Lauf erfolgreich gespeichert wurde.
+    # Fülle die Antwortfelder mit den Ergebnissen des gespeicherten Laufs.
     antwortdaten.update(
         modell=ergebnis["model"],
         antwort=ergebnis["text"],
@@ -255,3 +251,40 @@ def erstelle_antwort(anfrage: AntwortAnfrage):
         lauf_id=lauf_id,
     )
     return antwortdaten
+
+
+@app.post("/rag/laeufe/{lauf_id}/erneut", status_code=201)
+def erstelle_wiederholung(
+    lauf_id: Annotated[int, Path(ge=1, le=GROESSTE_LAUF_ID)],
+    anfrage: WiederholungAnfrage,
+):
+    """Speichert eine neue Modellantwort zum Prompt des Basislaufs."""
+    pruefe_antwortmodell(anfrage.anbieter, anfrage.modell)
+
+    try:
+        with melde_modellfehler_per_http():
+            wiederholung = wiederhole_rag_lauf(
+                lauf_id,
+                anbieter=anfrage.anbieter,
+                modell=anfrage.modell,
+                database_path=RUN_DATABASE,
+            )
+    except (sqlite3.Error, JSONDecodeError) as fehler:
+        raise HTTPException(
+            status_code=500,
+            detail="Der Basislauf konnte nicht gelesen oder die Wiederholung nicht gespeichert werden.",
+        ) from fehler
+
+    if wiederholung is None:
+        raise HTTPException(status_code=404, detail=f"RAG-Lauf {lauf_id} nicht gefunden.")
+
+    # lauf_id aus dem URL-Pfad ist der Basislauf. Die Antwort hat eine eigene ID.
+    ergebnis, zitatpruefung, neue_lauf_id = wiederholung
+    return {
+        "basis_lauf_id": lauf_id,
+        "lauf_id": neue_lauf_id,
+        "anbieter": anfrage.anbieter,
+        "modell": ergebnis["model"],
+        "antwort": ergebnis["text"],
+        "zitatpruefung": zitatpruefung,
+    }
