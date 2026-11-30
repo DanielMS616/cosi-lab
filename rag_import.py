@@ -6,7 +6,7 @@ from pgvector import Vector
 from pgvector.psycopg import register_vector
 
 from rag_db import lade_rag_bestand, verbinde_rag_db
-from rag_embeddings import lade_e5_modell
+from rag_embeddings import kodiere_e5_absaetze, lade_e5_modell
 
 
 PROJEKTORDNER = Path(__file__).resolve().parent
@@ -98,8 +98,8 @@ def main():
 
     # Beim Import kodieren wir nur Dokumentabsätze, keine Fragen.
     modell = lade_e5_modell()
-    passagen = [f"passage: {abschnitt['text']}" for abschnitt in abschnitte]
-    vektoren = modell.encode(passagen, normalize_embeddings=True)
+    texte = [abschnitt["text"] for abschnitt in abschnitte]
+    vektoren = kodiere_e5_absaetze(modell, texte)
 
     speichere_abschnitte(abschnitte, vektoren)
     print(f"{len(abschnitte)} Absätze in PostgreSQL gespeichert.")

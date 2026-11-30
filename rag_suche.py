@@ -2,13 +2,10 @@
 
 import re
 
-from threading import Lock
 from time import perf_counter
 
-from rag_embeddings import lade_e5_modell
+from rag_embeddings import kodiere_e5_frage, lade_e5_modell
 
-
-_kodiersperre = Lock()
 
 # Die Wortgrenzen verhindern, dass P-17 auch auf P-170 passt.
 KENNUNGSMUSTER = re.compile(r"\b(?:P|S)-[0-9]+\b")
@@ -69,7 +66,7 @@ def suche_fuer_frage_mit_strategie(frage, top_k=None, *, kennung_vorziehen=False
     # Jeweils eine Frage nutzt das gemeinsame Modell. Die Datenbankabfrage
     # läuft anschließend außerhalb der Sperre.
     with _kodiersperre:
-        fragevektor = modell.encode(f"query: {frage}", normalize_embeddings=True)
+        fragevektor = kodiere_e5_frage(modell, frage)
     treffer = suche_abschnitte(fragevektor, suchlimit)
     if zielkennung is not None:
         treffer = ziehe_kennung_vor(treffer, zielkennung)[:top_k]

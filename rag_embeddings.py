@@ -7,9 +7,12 @@ from threading import Lock
 # im selben Raum liegen und sich miteinander vergleichen lassen.
 E5_MODELL = "intfloat/multilingual-e5-small"
 
+E5_DIMENSIONEN = 384
+
 # Nach dem ersten Laden bleibt das Modell in diesem Python-Prozess verfügbar.
 _e5_modell = None
 _ladesperre = Lock()
+_kodiersperre = Lock()
 
 
 def lade_e5_modell():
@@ -25,3 +28,34 @@ def lade_e5_modell():
             _e5_modell = SentenceTransformer(E5_MODELL, device="cpu")
 
         return _e5_modell
+
+
+def _pruefe_e5_dimension(vektor):
+    """Meldet eine unerwartete Vektorgröße vor dem Datenbankzugriff."""
+    anzahl = len(vektor)
+    if anzahl != E5_DIMENSIONEN:
+        raise ValueError(
+            f"E5 erwartet {E5_DIMENSIONEN} Werte pro Vektor, erhalten: {anzahl}."
+        )
+
+
+def kodiere_e5_frage(modell, frage):
+    """Erzeugt den E5-Vektor für eine Frage."""
+    # E5 erkennt am Präfix, dass dieser Text eine Suchanfrage ist.
+    with _kodiersperre:
+        vektor = modell.encode(f"query: {frage}", normalize_embeddings=True)
+
+    _pruefe_e5_dimension(vektor)
+    return vektor
+
+
+def kodiere_e5_absaetze(modell, texte):
+    """Erzeugt je Absatz einen E5-Vektor in derselben Reihenfolge."""
+    # Dokumentabsätze bekommen ein anderes Präfix als Suchfragen.
+    passagen = [f"passage: {text}" for text in texte]
+    with _kodiersperre:
+        vektoren = modell.encode(passagen, normalize_embeddings=True)
+
+    for vektor in vektoren:
+        _pruefe_e5_dimension(vektor)
+    return vektoren
