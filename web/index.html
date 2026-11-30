@@ -21,6 +21,19 @@
     textarea { box-sizing: border-box; width: 100%; }
     input[type="number"] { width: 5rem; }
     .formular-zeile { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+    fieldset {
+      min-inline-size: 0;
+      margin: .85rem 0;
+      padding: .5rem .85rem .85rem;
+      border: 1px solid GrayText;
+      border-radius: .45rem;
+    }
+    legend { font-weight: 600; padding: 0 .3rem; }
+    fieldset small { display: block; }
+    fieldset p:last-child { margin-bottom: 0; }
+    #modell-status { margin: .4rem 0 0; }
+    #modell-status:empty { display: none; }
+    select { max-width: 100%; }
     pre, .quellentext { white-space: pre-wrap; overflow-wrap: anywhere; }
     pre { border: 1px solid GrayText; padding: .75rem; }
     details + details { margin-top: .75rem; }
@@ -50,25 +63,28 @@
       <form id="dokufrage-formular">
         <label for="frage">Frage</label>
         <textarea id="frage" rows="3" required></textarea>
-        <p>
-          <label>
-            <input id="kennung-vorziehen" type="checkbox" aria-describedby="kennung-hinweis">
-            Treffer mit gleicher Kennung vorziehen
-          </label>
-          <small id="kennung-hinweis">Wirkt bei einer einzelnen Kennung wie P-17 oder S-271.</small>
-        </p>
+        <fieldset>
+          <legend>Suche</legend>
+          <label for="top-k">Trefferzahl</label>
+          <input id="top-k" type="number" min="1" max="20" value="3" required>
+          <p>
+            <label>
+              <input id="kennung-vorziehen" type="checkbox" aria-describedby="kennung-hinweis">
+              Treffer mit gleicher Kennung vorziehen
+            </label>
+            <small id="kennung-hinweis">Wirkt bei einer einzelnen Kennung wie P-17 oder S-271.</small>
+          </p>
+        </fieldset>
+        <fieldset>
+          <legend>Antwort</legend>
+          <label for="antwort-modell">Antwortmodell</label>
+          <select id="antwort-modell" aria-describedby="modell-hinweis" disabled>
+            <option value="">Modelle werden geladen …</option>
+          </select>
+          <small id="modell-hinweis">Die Vorschau verwendet kein Antwortmodell.</small>
+          <p id="modell-status" role="status"></p>
+        </fieldset>
         <div class="formular-zeile">
-          <div>
-            <label for="top-k">Trefferzahl</label>
-            <input id="top-k" type="number" min="1" max="20" value="3" required>
-          </div>
-          <div>
-            <label for="anbieter">Anbieter für die Antwort</label>
-            <select id="anbieter">
-              <option value="gemini">Gemini</option>
-              <option value="gpt">GPT</option>
-            </select>
-          </div>
           <button id="vorschau-knopf" type="submit" disabled>Vorschau laden</button>
           <button id="antwort-knopf" type="submit" disabled>Antwort anfordern</button>
         </div>
@@ -152,7 +168,8 @@
     const frageFeld = document.querySelector("#frage");
     const trefferFeld = document.querySelector("#top-k");
     const kennungFeld = document.querySelector("#kennung-vorziehen");
-    const anbieterFeld = document.querySelector("#anbieter");
+    const antwortmodellFeld = document.querySelector("#antwort-modell");
+    const modellStatus = document.querySelector("#modell-status");
     const vorschauKnopf = document.querySelector("#vorschau-knopf");
     const antwortKnopf = document.querySelector("#antwort-knopf");
     const vorschauStatus = document.querySelector("#vorschau-status");
@@ -167,6 +184,40 @@
     const modellTechnikInhalt = document.querySelector("#modell-technik-inhalt");
     const technikVorlage = document.querySelector("#technik-vorlage");
     let aktuelleTechnik = null;
+    let anfrageLaeuft = false;
+    const antwortmodelle = new Map();
+
+    async function ladeAntwortmodelle() {
+      try {
+        const antwort = await fetch("/rag/antwortmodelle", { cache: "no-store" });
+        if (!antwort.ok) throw new Error(`HTTP ${antwort.status}`);
+        const daten = await antwort.json();
+
+        antwortmodellFeld.replaceChildren();
+        for (const eintrag of daten.modelle) {
+          // Der Schlüssel unterscheidet auch dasselbe Modell an zwei Anschlüssen.
+          const id = `${eintrag.anbieter}:${eintrag.modell ?? ""}`;
+          antwortmodelle.set(id, eintrag);
+          const option = document.createElement("option");
+          option.value = id;
+          option.textContent = eintrag.name;
+          antwortmodellFeld.append(option);
+        }
+        antwortmodellFeld.disabled = antwortmodelle.size === 0;
+        // Bewahre die bisherige Standardauswahl, solange Gemini gelistet ist.
+        if (antwortmodelle.has("gemini:")) antwortmodellFeld.value = "gemini:";
+        modellStatus.textContent = antwortmodelle.size ? "" : "Keine Antwortmodelle verfügbar.";
+      } catch (fehler) {
+        antwortmodelle.clear();
+        antwortmodellFeld.disabled = true;
+        antwortmodellFeld.replaceChildren();
+        modellStatus.textContent = "Modellauswahl konnte nicht geladen werden. Lade die Seite erneut.";
+        console.error(fehler);
+      } finally {
+        // Eine laufende Vorschau darf beim Laden der Liste nicht entsperrt werden.
+        setzeKnopfsperre(anfrageLaeuft);
+      }
+    }
 
     function zeigeFundstellen(zielListe, fundstellen) {
       // Vorschau, neue Antwort und gespeicherter Lauf zeigen Fundstellen gleich an.
@@ -236,8 +287,9 @@
     }
 
     function setzeKnopfsperre(gesperrt) {
+      anfrageLaeuft = gesperrt;
       vorschauKnopf.disabled = gesperrt;
-      antwortKnopf.disabled = gesperrt;
+      antwortKnopf.disabled = gesperrt || !antwortmodelle.has(antwortmodellFeld.value);
     }
 
     async function ladeDokufrage(ereignis) {
@@ -264,7 +316,16 @@
         top_k: trefferFeld.valueAsNumber,
         kennung_vorziehen: kennungFeld.checked,
       };
-      if (mitAntwort) anfrage.anbieter = anbieterFeld.value;
+      if (mitAntwort) {
+        const auswahl = antwortmodelle.get(antwortmodellFeld.value);
+        if (!auswahl) {
+          vorschauStatus.textContent = "Wähle ein Antwortmodell.";
+          return;
+        }
+        anfrage.anbieter = auswahl.anbieter;
+        // Die Direktzugänge brauchen keine Modell-ID in der Anfrage.
+        if (auswahl.modell !== null) anfrage.modell = auswahl.modell;
+      }
 
       // Sperre beide Knöpfe, solange die Anfrage läuft.
       setzeKnopfsperre(true);
@@ -502,9 +563,11 @@
     }
 
     formular.addEventListener("submit", ladeDokufrage);
+    antwortmodellFeld.addEventListener("change", () => setzeKnopfsperre(anfrageLaeuft));
     modellLauf.addEventListener("click", oeffneLauflink);
     modellTechnik.addEventListener("toggle", ladeModellTechnik);
     setzeKnopfsperre(false);
+    ladeAntwortmodelle();
     ladeLaufhistorie();
   </script>
 </body>
