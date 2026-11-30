@@ -9,6 +9,7 @@ from modell_fehler import (
     ModellzeitUeberschritten,
 )
 from rag_ablauf import beantworte_und_speichere
+from rag_bestaende import RAG_BESTAENDE, lade_rag_bestandsname
 from rag_embeddings import EMBEDDING_MODELLE
 from rag_prompt import baue_prompt
 from rag_suche import suche_fuer_frage_mit_strategie
@@ -20,12 +21,16 @@ def main():
     )
     parser.add_argument("frage", help="Suchfrage in Anführungszeichen")
     parser.add_argument(
+        "--bestand",
+        choices=RAG_BESTAENDE,
+        help="Dokumentbestand für diese Suche (Standard: RAG_BESTAND).",
+    )
+    parser.add_argument(
         "--embedding",
         choices=EMBEDDING_MODELLE,
         default="e5",
         help="Embedding-Modell für die Suche (Standard: e5).",
     )
-    # Ohne Schalter bleibt args.show_text False, mit Schalter wird es True.
     parser.add_argument(
         "--show-text",
         action="store_true",
@@ -65,9 +70,13 @@ def main():
     if args.top_k is not None and args.top_k < 1:
         parser.error("--top-k muss mindestens 1 sein.")
 
-    # Die Suche bekommt den Kurznamen. Für Anzeige und SQLite brauchen wir
-    # die vollständige Modell-ID, zum Beispiel intfloat/multilingual-e5-small.
+    # Einmal auflösen, damit Suche, Anzeige und Speicherung dasselbe Ziel verwenden.
+    bestandsname = lade_rag_bestandsname(args.bestand)
     suchmodell = EMBEDDING_MODELLE[args.embedding]
+    importbefehl = (
+        f"RAG_BESTAND={bestandsname} .venv/bin/python rag_import.py "
+        f"--embedding {args.embedding}"
+    )
 
     # Für --help werden die PostgreSQL-Bibliotheken noch nicht gebraucht.
     from psycopg.errors import UndefinedTable
@@ -78,12 +87,13 @@ def main():
                 frage,
                 args.top_k,
                 embedding=args.embedding,
+                bestand=bestandsname,
             )
         )
     except UndefinedTable:
         raise SystemExit(
-            "Die Vektortabelle fehlt im gewählten Dokumentbestand. "
-            f"Führe zuerst rag_import.py --embedding {args.embedding} aus."
+            f"Die Vektortabelle fehlt im Dokumentbestand {bestandsname}. "
+            f"Führe zuerst {importbefehl} aus."
         ) from None
     except (
         ModellschluesselFehlt,
@@ -95,13 +105,13 @@ def main():
 
     if not sichtbare_treffer:
         print(
-            "Keine Absätze im gewählten Suchbestand gefunden. "
-            f"Führe bei Bedarf rag_import.py --embedding {args.embedding} aus."
+            f"Keine Absätze im Dokumentbestand {bestandsname} gefunden. "
+            f"Führe bei Bedarf {importbefehl} aus."
         )
         return
 
-    # Die Suche liefert Daten. Die CLI formatiert sie für das Terminal.
     print(f"Frage: {frage}")
+    print(f"Dokumentbestand: {bestandsname}")
     print(f"Suchmodell: {suchmodell}")
     print(f"Treffer aus PostgreSQL: {len(sichtbare_treffer)}")
     for rang, eintrag in enumerate(sichtbare_treffer, start=1):
@@ -134,21 +144,21 @@ def main():
                 anbieter=anbieter.lower(),
                 top_k=args.top_k,
                 suchmodell=suchmodell,
+                bestand=bestandsname,
+                suchstrategie=suchstrategie,
                 e5_load_ms=e5_load_ms,
                 retrieval_ms=retrieval_ms,
-                suchstrategie=suchstrategie,
             )
 
             print(f"\n{anbieter}-Antwort:")
             print(ergebnis["text"])
 
-            # Warne nur bei Zitaten, die keiner übergebenen Fundstelle entsprechen.
+            # Warne bei Zitaten, die keiner übergebenen Fundstelle entsprechen.
             if zitatpruefung["unbekannt"]:
                 print("\nZitatwarnung: Diese Fundstellen standen nicht im Prompt:")
                 for zitat in zitatpruefung["unbekannt"]:
                     print(f"- {zitat}")
 
-            # Der direkte GPT-Adapter liefert zusätzliche Statusfelder.
             if args.gpt:
                 print(f"\nAPI-Status: {ergebnis['status']}")
                 if ergebnis["incomplete_reason"]:
