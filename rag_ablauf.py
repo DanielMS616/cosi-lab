@@ -1,7 +1,9 @@
 """Verbindet Modellaufruf, Zitatprüfung und Speicherung eines RAG-Laufs."""
 
+from pathlib import Path
+
 from rag_antwort import rufe_antwortmodell_auf
-from rag_run_storage import RUN_DATABASE, save_rag_run
+from rag_run_storage import RUN_DATABASE, load_rag_run, save_rag_run
 from rag_zitate import pruefe_zitate
 
 
@@ -19,6 +21,7 @@ def beantworte_und_speichere(
     retrieval_ms,
     suchstrategie=None,
     modell=None,
+    basis_lauf_id=None,
     database_path=RUN_DATABASE,
 ):
     """Gibt Modellantwort, Ergebnis der Zitatprüfung und SQLite-Lauf-ID zurück."""
@@ -48,6 +51,7 @@ def beantworte_und_speichere(
         "top_k": top_k,
         "retrieval_model": suchmodell,
         "search_strategy": suchstrategie,
+        "basis_lauf_id": basis_lauf_id,
         "provider": anbieter,
         "model": ergebnis["model"],
         "max_output_tokens": token_limit,
@@ -66,3 +70,34 @@ def beantworte_und_speichere(
 
     # Die CLI entscheidet, wie sie Antwort, Zitatprüfung und ID anzeigt.
     return ergebnis, zitatpruefung, lauf_id
+
+
+def wiederhole_rag_lauf(
+    basis_lauf_id, *, anbieter, modell=None, database_path=RUN_DATABASE
+):
+    """Speichert eine neue Antwort zum alten Prompt oder gibt None zurück."""
+    # Ohne Datenbank oder ohne passenden Lauf gibt es keinen Modellaufruf.
+    if not Path(database_path).exists():
+        return None
+
+    basis = load_rag_run(database_path, basis_lauf_id)
+    if basis is None:
+        return None
+
+    # Prompt und Ausschnitte kommen unverändert aus dem Basislauf.
+    # Suchmodell und Top-k beschreiben, woher die Ausschnitte stammen.
+    # Die Suchzeiten sind hier 0, weil keine neue Suche stattfindet.
+    return beantworte_und_speichere(
+        basis["question"],
+        basis["prompt"],
+        basis["sources"],
+        anbieter=anbieter,
+        modell=modell,
+        top_k=basis["top_k"],
+        suchmodell=basis["retrieval_model"],
+        suchstrategie=basis["search_strategy"],
+        e5_load_ms=0,
+        retrieval_ms=0,
+        basis_lauf_id=basis_lauf_id,
+        database_path=database_path,
+    )
