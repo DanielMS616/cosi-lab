@@ -36,6 +36,27 @@ def zeige_startseite():
     return FileResponse(html_datei, media_type="text/html")
 
 
+@app.get("/rag/antwortmodelle")
+def lese_antwortmodelle():
+    """Gibt die Antwortmodelle aus, die die Oberfläche anbieten darf."""
+    modelle = [
+        {"name": "Gemini · direkt", "anbieter": "gemini", "modell": None},
+        {"name": "GPT · direkt", "anbieter": "gpt", "modell": None},
+    ]
+
+    # Dieselbe Liste verwendet die API zur Prüfung der Modellwahl.
+    # Ein neues OpenRouter-Modell braucht damit keinen Eintrag im HTML.
+    for modell in OPENROUTER_MODELLE:
+        kurzname = modell.rsplit("/", 1)[-1]
+        modelle.append({
+            "name": f"{kurzname} · OpenRouter",
+            "anbieter": "openrouter",
+            "modell": modell,
+        })
+
+    return {"modelle": modelle}
+
+
 @app.get("/rag/laeufe")
 def lese_rag_laeufe(limit: Annotated[int, Query(ge=1, le=100)] = 10):
     """Gibt die zuletzt gespeicherten RAG-Läufe als Übersicht zurück."""
