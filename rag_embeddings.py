@@ -12,6 +12,11 @@ E5_DIMENSIONEN = 384
 OPENROUTER_EMBEDDING_MODELL = "openai/text-embedding-3-small"
 OPENROUTER_EMBEDDING_DIMENSIONEN = 1536
 
+EMBEDDING_MODELLE = {
+    "e5": E5_MODELL,
+    "openrouter": OPENROUTER_EMBEDDING_MODELL,
+}
+
 # Nach dem ersten Laden bleibt das Modell in diesem Python-Prozess verfügbar.
 _e5_modell = None
 _ladesperre = Lock()

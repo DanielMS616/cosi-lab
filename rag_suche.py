@@ -4,7 +4,7 @@ import re
 
 from time import perf_counter
 
-from rag_embeddings import kodiere_e5_frage, lade_e5_modell
+from rag_embeddings import EMBEDDING_MODELLE, E5_MODELL, kodiere_e5_frage, lade_e5_modell
 
 
 # Die Wortgrenzen verhindern, dass P-17 auch auf P-170 passt.
@@ -28,50 +28,58 @@ def ziehe_kennung_vor(treffer, zielkennung):
     return passend + rest
 
 
-def suche_fuer_frage(frage, top_k=None, *, kennung_vorziehen=False):
-    """Gibt Treffer und Laufzeiten zurück, wie bisher vom Prüfskript erwartet."""
+def suche_fuer_frage(frage, top_k=None, *, kennung_vorziehen=False, embedding="e5"):
+    """Gibt Fundstellen, E5-Ladedauer und Suchdauer zurück."""
     treffer, e5_load_ms, retrieval_ms, _ = suche_fuer_frage_mit_strategie(
-        frage, top_k, kennung_vorziehen=kennung_vorziehen
+        frage, top_k, kennung_vorziehen=kennung_vorziehen, embedding=embedding
     )
     return treffer, e5_load_ms, retrieval_ms
 
 
-def suche_fuer_frage_mit_strategie(frage, top_k=None, *, kennung_vorziehen=False):
-    """Gibt Fundstellen, E5-Ladedauer und Suchdauer in Millisekunden zurück."""
-    # Den PostgreSQL-Adapter brauchen wir erst, wenn wirklich gesucht wird.
+def suche_fuer_frage_mit_strategie(
+    frage, top_k=None, *, kennung_vorziehen=False, embedding="e5"
+):
+    """Gibt zusätzlich die tatsächlich verwendete Suchstrategie zurück."""
+    if embedding not in EMBEDDING_MODELLE:
+        raise ValueError(f"Unbekannte Embedding-Auswahl: {embedding!r}")
+
+    embedding_modell = EMBEDDING_MODELLE[embedding]
     from rag_db import suche_abschnitte
 
-    # Miss die Zeit, bis E5 bereit ist. Ein vorhandenes Modell ist sofort verfügbar.
-    e5_start = perf_counter()
-    modell = lade_e5_modell()
-    e5_load_ms = round((perf_counter() - e5_start) * 1_000)
+    # Bei OpenRouter wird kein lokales E5-Modell geladen.
+    e5_load_ms = 0
+    if embedding_modell == E5_MODELL:
+        e5_start = perf_counter()
+        modell = lade_e5_modell()
+        e5_load_ms = round((perf_counter() - e5_start) * 1_000)
 
-    # Die Absatzvektoren liegen schon in PostgreSQL. E5 kodiert nur die Frage.
+    # Die Suchzeit umfasst Fragekodierung, PostgreSQL und ggf. Nachsortierung.
     suchstart = perf_counter()
+    if embedding_modell == E5_MODELL:
+        fragevektor = kodiere_e5_frage(modell, frage)
+    else:
+        from model_openrouter import kodiere_openrouter_texte
+
+        # Ein Text in der Liste ergibt genau einen Vektor.
+        fragevektor = kodiere_openrouter_texte([frage])[0]
 
     zielkennung = None
     suchlimit = top_k
-    suchstrategie = "e5"
-
+    suchstrategie = embedding
     if kennung_vorziehen:
-        # Vorerst übersprungen. Erst nach dem Umsortieren ändern wir den Wert.
-        suchstrategie = "e5_kennung_uebersprungen"
+        suchstrategie = f"{embedding}_kennung_uebersprungen"
         kennungen = set(KENNUNGSMUSTER.findall(frage.upper()))
-
         if len(kennungen) == 1:
             zielkennung = kennungen.pop()
+            # Hole genug Kandidaten, bevor die Kennung bevorzugt wird.
             if top_k is not None:
                 suchlimit = max(top_k, 5)
 
-    # Jeweils eine Frage nutzt das gemeinsame Modell. Die Datenbankabfrage
-    # läuft anschließend außerhalb der Sperre.
-    with _kodiersperre:
-        fragevektor = kodiere_e5_frage(modell, frage)
-    treffer = suche_abschnitte(fragevektor, suchlimit)
+    # Dieselbe Modell-ID bestimmt auch die Tabelle der Absatzvektoren.
+    treffer = suche_abschnitte(fragevektor, suchlimit, embedding_modell=embedding_modell)
     if zielkennung is not None:
         treffer = ziehe_kennung_vor(treffer, zielkennung)[:top_k]
-        # Die Option wurde ausgeführt, auch wenn die Reihenfolge gleich blieb.
-        suchstrategie = "e5_kennung"
+        suchstrategie = f"{embedding}_kennung"
 
     retrieval_ms = round((perf_counter() - suchstart) * 1_000)
     return treffer, e5_load_ms, retrieval_ms, suchstrategie
