@@ -10,20 +10,13 @@ from pgvector import Vector
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
 
+from rag_bestaende import RAG_BESTAENDE, lade_rag_bestand
 from rag_embeddings import (
     E5_DIMENSIONEN,
     E5_MODELL,
     OPENROUTER_EMBEDDING_DIMENSIONEN,
     OPENROUTER_EMBEDDING_MODELL,
 )
-
-
-# Jeder Bestand verbindet einen Dokumentordner mit genau einer Datenbank.
-RAG_BESTAENDE = {
-    "beispiele": ("examples/rag", "cosi_rag"),
-    "praxis": ("examples/rag-praxis", "cosi_rag_praxis"),
-    "foerdertechnik": ("examples/rag-foerdertechnik", "cosi_rag_foerdertechnik"),
-}
 
 
 # Innerhalb eines Dokumentbestands bekommt jedes Modell eine eigene Tabelle.
@@ -54,23 +47,12 @@ def pruefe_vektorlaenge(vektor, dimensionen):
         )
 
 
-def lade_rag_bestand():
-    """Gibt Dokumentordner und Datenbankname für den gewählten Bestand zurück."""
+def verbinde_rag_db(*, bestand=None):
+    """Öffnet die lokale Datenbank des gewählten Bestands."""
+
+    _, datenbankname = lade_rag_bestand(bestand)
+    # Auch bei expliziter Bestandswahl brauchen wir die .env fürs Passwort.
     load_dotenv(Path(__file__).with_name(".env"))
-    name = os.getenv("RAG_BESTAND", "beispiele")
-
-    # Bei einem Tippfehler breche ab. Der Import soll dann nichts ersetzen.
-    if name not in RAG_BESTAENDE:
-        raise SystemExit(f"Unbekannter RAG_BESTAND: {name!r}. Erlaubt: beispiele, praxis, foerdertechnik.")
-
-    return RAG_BESTAENDE[name]
-
-
-def verbinde_rag_db():
-    """Öffnet die lokale Datenbank für Import und Suche."""
-
-    # Der Unterstrich steht für den Ordner, den die Verbindung hier nicht braucht.
-    _, datenbankname = lade_rag_bestand()
     passwort = os.getenv("RAG_POSTGRES_PASSWORD")
     if not passwort:
         raise SystemExit("RAG_POSTGRES_PASSWORD fehlt in der lokalen .env.")
@@ -81,12 +63,13 @@ def verbinde_rag_db():
     )
 
 
-def suche_abschnitte(fragevektor, top_k, *, embedding_modell=E5_MODELL):
+def suche_abschnitte(fragevektor, top_k, *, embedding_modell=E5_MODELL, bestand=None):
     """Liefert die passenden Absätze aus der Tabelle des Embedding-Modells."""
+
     tabelle, dimensionen = lade_vektortabelle(embedding_modell)
     pruefe_vektorlaenge(fragevektor, dimensionen)
 
-    with verbinde_rag_db() as db:
+    with verbinde_rag_db(bestand=bestand) as db:
         register_vector(db)
         with db.cursor(row_factory=dict_row) as cursor:
             # Nur der Tabellenname wird in die Abfrage eingesetzt.

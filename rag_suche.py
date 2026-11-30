@@ -1,10 +1,15 @@
-"""Sucht zu einer Frage passende Absätze im RAG-Suchbestand."""
+"""Sucht zu einer Frage passende Absätze im gewählten RAG-Bestand."""
 
 import re
-
 from time import perf_counter
 
-from rag_embeddings import EMBEDDING_MODELLE, E5_MODELL, kodiere_e5_frage, lade_e5_modell
+from rag_bestaende import lade_rag_bestandsname
+from rag_embeddings import (
+    EMBEDDING_MODELLE,
+    E5_MODELL,
+    kodiere_e5_frage,
+    lade_e5_modell,
+)
 
 
 # Die Wortgrenzen verhindern, dass P-17 auch auf P-170 passt.
@@ -24,26 +29,47 @@ def ziehe_kennung_vor(treffer, zielkennung):
         else:
             rest.append(fundstelle)
 
-    # Innerhalb beider Gruppen bleibt die E5-Reihenfolge erhalten.
+    # Innerhalb beider Gruppen bleibt die Reihenfolge der Vektorsuche erhalten.
     return passend + rest
 
 
-def suche_fuer_frage(frage, top_k=None, *, kennung_vorziehen=False, embedding="e5"):
+def suche_fuer_frage(
+    frage,
+    top_k=None,
+    *,
+    kennung_vorziehen=False,
+    embedding="e5",
+    bestand=None,
+):
     """Gibt Fundstellen, E5-Ladedauer und Suchdauer zurück."""
     treffer, e5_load_ms, retrieval_ms, _ = suche_fuer_frage_mit_strategie(
-        frage, top_k, kennung_vorziehen=kennung_vorziehen, embedding=embedding
+        frage,
+        top_k,
+        kennung_vorziehen=kennung_vorziehen,
+        embedding=embedding,
+        bestand=bestand,
     )
     return treffer, e5_load_ms, retrieval_ms
 
 
 def suche_fuer_frage_mit_strategie(
-    frage, top_k=None, *, kennung_vorziehen=False, embedding="e5"
+    frage,
+    top_k=None,
+    *,
+    kennung_vorziehen=False,
+    embedding="e5",
+    bestand=None,
 ):
     """Gibt zusätzlich die tatsächlich verwendete Suchstrategie zurück."""
     if embedding not in EMBEDDING_MODELLE:
         raise ValueError(f"Unbekannte Embedding-Auswahl: {embedding!r}")
 
     embedding_modell = EMBEDDING_MODELLE[embedding]
+
+    # Prüfe den Bestand vor dem Modellaufruf. Bei None gilt RAG_BESTAND.
+    bestandsname = lade_rag_bestandsname(bestand)
+
+    # Die PostgreSQL-Bibliotheken brauchen wir erst bei einer Suche.
     from rag_db import suche_abschnitte
 
     # Bei OpenRouter wird kein lokales E5-Modell geladen.
@@ -69,14 +95,21 @@ def suche_fuer_frage_mit_strategie(
     if kennung_vorziehen:
         suchstrategie = f"{embedding}_kennung_uebersprungen"
         kennungen = set(KENNUNGSMUSTER.findall(frage.upper()))
+
+        # Nur bei genau einer eindeutigen Kennung wird nachsortiert.
         if len(kennungen) == 1:
             zielkennung = kennungen.pop()
             # Hole genug Kandidaten, bevor die Kennung bevorzugt wird.
             if top_k is not None:
                 suchlimit = max(top_k, 5)
 
-    # Dieselbe Modell-ID bestimmt auch die Tabelle der Absatzvektoren.
-    treffer = suche_abschnitte(fragevektor, suchlimit, embedding_modell=embedding_modell)
+    # Der Bestand bestimmt die Datenbank, das Modell die Tabelle darin.
+    treffer = suche_abschnitte(
+        fragevektor,
+        suchlimit,
+        embedding_modell=embedding_modell,
+        bestand=bestandsname,
+    )
     if zielkennung is not None:
         treffer = ziehe_kennung_vor(treffer, zielkennung)[:top_k]
         suchstrategie = f"{embedding}_kennung"
