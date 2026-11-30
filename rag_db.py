@@ -1,13 +1,21 @@
 """PostgreSQL-Verbindung und Vektorsuche für die RAG-Dokumente."""
 
 import os
-from pathlib import Path
-
 import psycopg
+
+from pathlib import Path
+from psycopg import sql
 from dotenv import load_dotenv
 from pgvector import Vector
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
+
+from rag_embeddings import (
+    E5_DIMENSIONEN,
+    E5_MODELL,
+    OPENROUTER_EMBEDDING_DIMENSIONEN,
+    OPENROUTER_EMBEDDING_MODELL,
+)
 
 
 # Jeder Bestand verbindet einen Dokumentordner mit genau einer Datenbank.
@@ -16,6 +24,34 @@ RAG_BESTAENDE = {
     "praxis": ("examples/rag-praxis", "cosi_rag_praxis"),
     "foerdertechnik": ("examples/rag-foerdertechnik", "cosi_rag_foerdertechnik"),
 }
+
+
+# Innerhalb eines Dokumentbestands bekommt jedes Modell eine eigene Tabelle.
+VEKTORTABELLEN = {
+    E5_MODELL: ("rag_abschnitte", E5_DIMENSIONEN),
+    OPENROUTER_EMBEDDING_MODELL: (
+        "rag_abschnitte_openai",
+        OPENROUTER_EMBEDDING_DIMENSIONEN,
+    ),
+}
+
+
+def lade_vektortabelle(embedding_modell):
+    """Liefert den SQL-Tabellennamen und die erwartete Vektorlänge."""
+    if embedding_modell not in VEKTORTABELLEN:
+        raise ValueError(f"Unbekanntes Embedding-Modell: {embedding_modell!r}")
+
+    name, dimensionen = VEKTORTABELLEN[embedding_modell]
+    # Der Tabellenname kommt aus unserer festen Liste, nicht aus der Anfrage.
+    return sql.Identifier("public", name), dimensionen
+
+
+def pruefe_vektorlaenge(vektor, dimensionen):
+    """Prüft die Länge, bevor ein Vektor an die Datenbank geht."""
+    if len(vektor) != dimensionen:
+        raise ValueError(
+            f"Erwartet: {dimensionen} Vektorwerte, erhalten: {len(vektor)}."
+        )
 
 
 def lade_rag_bestand():
@@ -45,18 +81,25 @@ def verbinde_rag_db():
     )
 
 
-def suche_abschnitte(fragevektor, top_k):
-    """Liefert die nach Kosinusabstand sortierten Absätze."""
+def suche_abschnitte(fragevektor, top_k, *, embedding_modell=E5_MODELL):
+    """Liefert die passenden Absätze aus der Tabelle des Embedding-Modells."""
+    tabelle, dimensionen = lade_vektortabelle(embedding_modell)
+    pruefe_vektorlaenge(fragevektor, dimensionen)
+
     with verbinde_rag_db() as db:
         register_vector(db)
         with db.cursor(row_factory=dict_row) as cursor:
-            # Kleinerer Abstand steht zuerst. Als Wert zeigen wir 1 - Abstand.
-            # Bei top_k=None erhält LIMIT den SQL-Wert NULL: kein Limit.
-            cursor.execute("""
+            # Nur der Tabellenname wird in die Abfrage eingesetzt.
+            # Vektor und Trefferlimit bleiben gebundene SQL-Parameter.
+            abfrage = sql.SQL("""
                 SELECT dateipfad AS datei, startzeile, endzeile, text,
                        1 - (embedding <=> %(fragevektor)s) AS wert
-                FROM public.rag_abschnitte
+                FROM {tabelle}
                 ORDER BY embedding <=> %(fragevektor)s, dateipfad, startzeile, endzeile
                 LIMIT %(top_k)s
-            """, {"fragevektor": Vector(fragevektor), "top_k": top_k})
+            """).format(tabelle=tabelle)
+            cursor.execute(
+                abfrage,
+                {"fragevektor": Vector(fragevektor), "top_k": top_k},
+            )
             return cursor.fetchall()

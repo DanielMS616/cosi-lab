@@ -6,8 +6,11 @@ from threading import Lock
 # Dokumente und Fragen brauchen dasselbe Modell, damit ihre Vektoren
 # im selben Raum liegen und sich miteinander vergleichen lassen.
 E5_MODELL = "intfloat/multilingual-e5-small"
-
 E5_DIMENSIONEN = 384
+
+# Beide Werte verwenden wir später auch beim OpenRouter-Aufruf.
+OPENROUTER_EMBEDDING_MODELL = "openai/text-embedding-3-small"
+OPENROUTER_EMBEDDING_DIMENSIONEN = 1536
 
 # Nach dem ersten Laden bleibt das Modell in diesem Python-Prozess verfügbar.
 _e5_modell = None
