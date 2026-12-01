@@ -20,6 +20,12 @@ def _waehle_antwort_adapter(anbieter, modell=None):
     if modell is not None:
         raise ValueError("Für diesen Anschluss wird keine Modell-ID übergeben.")
 
+    if anbieter == "lokal":
+        from model_lokal import LOKALES_MODELL, rufe_lokales_modell_auf
+
+        # Wie bei GPT und Gemini gibt dieser Zweig die Funktion zum Aufrufen zurück.
+        return LOKALES_MODELL, rufe_lokales_modell_auf
+
     # Lade den Anbieter erst, wenn er wirklich ausgewählt wurde.
     # So muss z. B. bei einer GPT-Anfrage das Gemini-SDK nicht geladen werden.
     if anbieter == "gpt":
