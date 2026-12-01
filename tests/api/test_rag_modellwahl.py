@@ -268,3 +268,50 @@ class ModellwahlTests(unittest.IsolatedAsyncioTestCase):
 
         aufruf.assert_not_called()
         self.assertFalse(self.datenbank.exists())
+
+    async def test_lokales_modell_beantwortet_und_wiederholt(self):
+        katalog = await self.client.get("/rag/antwortmodelle")
+        self.assertEqual(katalog.status_code, 200, katalog.text)
+        self.assertIn(
+            {"name": "Qwen3 4B · lokal", "anbieter": "lokal", "modell": None},
+            katalog.json()["modelle"],
+        )
+
+        # FastAPI, Adapterwahl und SQLite bleiben echt. Nur die Suche
+        # und der HTTP-Aufruf an den Modellserver werden ersetzt.
+        with (
+            patch("rag_api.RUN_DATABASE", self.datenbank),
+            patch(
+                "rag_api.suche_fuer_api", return_value=(FUNDSTELLEN, 0, 12, "e5")
+            ) as suche,
+            patch(
+                "model_lokal.rufe_lokales_modell_auf", return_value={"text": "S-413"}
+            ) as modell,
+        ):
+            neu = await self.client.post(
+                "/rag/antwort",
+                json={"frage": FRAGE, "anbieter": "lokal", "bestand": "foerdertechnik"},
+            )
+            self.assertEqual(neu.status_code, 200, neu.text)
+            basis = neu.json()
+
+            erneut = await self.client.post(
+                f"/rag/laeufe/{basis['lauf_id']}/erneut",
+                json={"anbieter": "lokal"},
+            )
+            self.assertEqual(erneut.status_code, 201, erneut.text)
+            neue_id = erneut.json()["lauf_id"]
+            self.assertNotEqual(neue_id, basis["lauf_id"])
+
+            detail = await self.client.get(f"/rag/laeufe/{neue_id}")
+            self.assertEqual(detail.status_code, 200, detail.text)
+
+        # Nur die erste Anfrage sucht. Beide Modellaufrufe erhalten denselben Prompt.
+        suche.assert_called_once()
+        self.assertEqual(
+            modell.call_args_list, [call(basis["prompt"], max_output_tokens=240)] * 2
+        )
+        lauf = detail.json()
+        self.assertEqual(lauf["provider"], "lokal")
+        self.assertEqual(lauf["model"], "qwen3-4b-instruct")
+        self.assertEqual(lauf["basis_lauf_id"], basis["lauf_id"])

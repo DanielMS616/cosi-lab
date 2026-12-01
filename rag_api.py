@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Path, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from model_lokal import LokalerModellaufrufFehlgeschlagen
 from model_openrouter import OPENROUTER_MODELLE, OpenRouterAufrufFehlgeschlagen
 from modell_fehler import (
     ModellschluesselFehlt,
@@ -44,6 +45,7 @@ def lese_antwortmodelle():
     modelle = [
         {"name": "Gemini · direkt", "anbieter": "gemini", "modell": None},
         {"name": "GPT · direkt", "anbieter": "gpt", "modell": None},
+        {"name": "Qwen3 4B · lokal", "anbieter": "lokal", "modell": None},
     ]
 
     # Dieselbe Liste verwendet die API zur Prüfung der Modellwahl.
@@ -150,10 +152,14 @@ class VorschauAnfrage(BaseModel):
     kennung_vorziehen: bool = Field(default=False, strict=True)
 
 
+# Neue Antworten und Wiederholungen bieten dieselben Anschlüsse an.
+Antwortanbieter = Literal["gpt", "gemini", "openrouter", "lokal"]
+
+
 class AntwortAnfrage(VorschauAnfrage):
     """Ergänzt die Suchanfrage um die Wahl des Antwortmodells."""
 
-    anbieter: Literal["gpt", "gemini", "openrouter"]
+    anbieter: Antwortanbieter
     modell: str | None = None
 
 
@@ -162,7 +168,7 @@ class WiederholungAnfrage(BaseModel):
 
     # Frage, Bestand, Prompt und Quellen stammen aus dem gespeicherten Lauf.
     model_config = ConfigDict(extra="forbid")
-    anbieter: Literal["gpt", "gemini", "openrouter"]
+    anbieter: Antwortanbieter
     modell: str | None = None
 
 
@@ -270,6 +276,9 @@ def melde_modellfehler_per_http():
         raise HTTPException(status_code=502, detail=str(fehler)) from fehler
     except ModellzeitUeberschritten as fehler:
         raise HTTPException(status_code=504, detail=str(fehler)) from fehler
+    except LokalerModellaufrufFehlgeschlagen as fehler:
+        # Der Server hat die Anfrage abgelehnt oder keinen Text geliefert.
+        raise HTTPException(status_code=502, detail=str(fehler)) from fehler
     except OpenRouterAufrufFehlgeschlagen as fehler:
         raise HTTPException(status_code=fehler.http_status, detail=str(fehler)) from fehler
 
