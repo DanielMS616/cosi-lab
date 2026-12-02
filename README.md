@@ -1,15 +1,24 @@
-# Cosi-Lab – Lernversion
+# Cosi-Lab – RAG-Modellauswahl für technische Dokumente
 
-Cosi-Lab ist ein Python-Lernprojekt mit zwei Anwendungen. Die
-**Dokusuche** beantwortet Fragen zu Markdown-Dateien im Browser oder
-Terminal. Die **Temperaturauswertung** liest Messwerte aus CSV-Dateien
-und kann daraus einen Modellbericht erstellen. Beide Anwendungen speichern
-ihre Modellläufe lokal in SQLite.
+Cosi-Lab untersucht, wie zuverlässig KI-Modelle Fragen zu fiktiven
+technischen Unterlagen beantworten. Zwei ähnlich benannte Förderstationen
+machen die Aufgabe greifbar: Findet die Suche die richtige Anweisung für
+P-42? Erkennt das Antwortmodell, wenn eine Angabe nur für P-24 belegt ist?
 
-**Stand: 30.11.2026 · Branch `rag-modellauswahl`.**
-[Dokusuche starten](#dokusuche-starten) · [Browser bedienen](#dokusuche-im-browser) ·
-[Temperaturdaten auswerten](#temperaturdaten-auswerten) ·
-[Lernjournal](docs/journal/2026-11-30.md)
+Im Browser lassen sich die gefundenen Absätze und der daraus gebaute
+Prompt ansehen. Ein gespeicherter Lauf kann mit einem anderen Antwortmodell
+wiederholt werden. Beide Modelle erhalten dabei denselben Prompt mit
+denselben Fundstellen in derselben Reihenfolge.
+
+Die Temperaturauswertung aus CSV-Dateien ist der Vorläufer der Dokusuche
+und weiterhin im Projekt enthalten.
+
+**Funktionsstand vom 1. Dezember 2026 · Branch `rag-modellauswahl`**
+
+[Dokusuche starten](#dokusuche-starten) ·
+[Browser bedienen](#dokusuche-im-browser) ·
+[Ergebnisse der Fördertechnik-Prüfung](docs/versuche/rag-abschlusspruefung-2026-12-01.md) ·
+[Lernjournal](docs/journal/)
 
 ## So arbeitet die Dokusuche
 
@@ -143,10 +152,13 @@ Uvicorn läuft. Mac und Cosi-Lab führen getrennte Laufhistorien.
 1. Wähle unter **Suche** Bestand, Suchmodell und Trefferzahl. Mit
    **Vorschau laden** siehst du Fundstellen und Prompt. Es wird kein
    Antwortmodell aufgerufen und kein neuer Lauf gespeichert.
-2. Wähle unter **Antwort** GPT oder Gemini direkt, oder GPT-4o-mini
-   beziehungsweise GPT-5-mini über OpenRouter. **Antwort anfordern**
-   sendet Frage und Fundstellen an den gewählten Anbieter und speichert
-   den Lauf, sobald eine Antwort vorliegt.
+2. Wähle unter **Antwort** einen der fünf Anschlüsse: GPT oder Gemini
+   direkt, GPT-4o-mini oder GPT-5-mini über OpenRouter oder
+   **Qwen3 4B · lokal**. Mit **Antwort anfordern** erhält das gewählte
+   Modell den Prompt mit Frage und Fundstellen. Für Qwen muss auf dem
+   Rechner der RAG-Anwendung der `llama.cpp`-Server unter
+   `127.0.0.1:8081` laufen. Mit E5 als Suchmodell und Qwen als
+   Antwortmodell werden Suche und Antwort lokal verarbeitet.
 3. Öffne den Lauf in der Historie und wähle **Mit anderem Modell
    wiederholen**. Die neue Antwort erhält eine eigene Lauf-ID.
    Prompt, Fundstellen, Dokumentbestand und Suchmodell stammen weiter aus
@@ -157,6 +169,17 @@ Zum Einstieg: **Beispiele · E5 · 3 Treffer**, Frage
 „Wie breit soll die Halterung H-12 sein?“. Die passende Fundstelle
 `masspruefung-h12.md:6-7` verweist auf eine separate Zeichnung; sie
 nennt kein Sollmaß.
+
+**Beispiel F06 aus der Fördertechnik-Prüfung.** Wähle den importierten
+Bestand `foerdertechnik`, das Suchmodell E5 und drei Treffer. Lass
+„Treffer mit gleicher Kennung vorziehen“ ausgeschaltet. Frage:
+„Nach wie vielen erfassten Musterpackungen wird der Lesetest für P-42
+und für P-24 jeweils erneut protokolliert?“
+
+Öffne zuerst die Vorschau. In `wartungsanweisung-lesekontrolle.md:13-16`
+stehen beide Sollwerte: **250 Musterpackungen für P-42** und **150 für
+P-24**. Fordere anschließend eine Antwort an und prüfe, ob das Modell
+beide Werte der richtigen Station zuordnet und den passenden Absatz zitiert.
 
 ### Treffer mit gleicher Kennung vorziehen
 
@@ -285,6 +308,7 @@ keine laufende PostgreSQL-Instanz.
 | [`rag_bestaende.py`](rag_bestaende.py), [`rag_db.py`](rag_db.py) | Bestände auflösen, Vektortabellen wählen und PostgreSQL abfragen. |
 | [`rag_import.py`](rag_import.py), [`rag_embeddings.py`](rag_embeddings.py), [`rag_suche.py`](rag_suche.py) | Absätze importieren, Vektoren erzeugen und Fundstellen sammeln. |
 | [`model_openrouter.py`](model_openrouter.py), [`model_gpt.py`](model_gpt.py), [`model_gemini.py`](model_gemini.py) | Anbieteradapter für Embeddings beziehungsweise Modellantworten. |
+| [`model_lokal.py`](model_lokal.py) | Sendet den fertigen Prompt an Qwen auf dem lokalen llama.cpp-Server und liest Antworttext, Status und Tokenzahlen aus. |
 | [`rag_prompt.py`](rag_prompt.py), [`rag_zitate.py`](rag_zitate.py) | Prompt bauen und Zitate abgleichen. |
 | [`rag_antwort.py`](rag_antwort.py), [`rag_ablauf.py`](rag_ablauf.py), [`rag_run_storage.py`](rag_run_storage.py) | Modellaufruf, Wiederholung und SQLite-Historie. |
 | [`temperature_cli.py`](temperature_cli.py), [`show_temperature_run.py`](show_temperature_run.py) | Temperaturdaten auswerten, Berichte lesen und exportieren. |
