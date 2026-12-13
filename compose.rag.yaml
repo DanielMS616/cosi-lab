@@ -3,6 +3,7 @@ name: cosi-e5-rag
 services:
   rag-db:
     image: pgvector/pgvector:0.8.7-pg17
+    restart: unless-stopped
     environment:
       POSTGRES_DB: cosi_rag
       POSTGRES_USER: cosi_rag
